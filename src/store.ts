@@ -293,7 +293,7 @@ export const useStore = create<Store>((set, get) => {
     profile: initialProfile,
     contrast: initialContrast,
     blueprintEnabled: initialBlueprintEnabled,
-    demoBarOpen: true,
+    demoBarOpen: false,
     prefs: initialPrefs,
     checklist: initialChecklist,
     alert: initialAlert,
@@ -726,15 +726,38 @@ export const useStore = create<Store>((set, get) => {
               ? 'motor'
               : selectedNeeds[0]
       const prefs = { ...s.prefs, needs: selectedNeeds }
-      set({
-        hasOnboarded: true,
-        entryStage: 'app',
+      const contrast: ContrastMode = selectedNeeds.includes('lowvision') ? 'daylight' : 'auto'
+      const nextShelter = recommendedShelter(needsOf(profile, prefs)).id
+      const nextCtx = contextOf({
+        device: s.device,
+        width: s.width,
         profile,
         prefs,
-        selectedShelter: recommendedShelter(needsOf(profile, prefs)).id,
+        alert: s.alert,
+        checklist: s.checklist,
+        sosSentAt: s.sosSentAt,
+      })
+      const nextPlan = buildPlan(s.alert.active ? 'cyclone_evacuation' : 'home', nextCtx, { source: 'profile' })
+      set({
+        hasOnboarded: true,
+        profile,
+        contrast,
+        prefs,
+        selectedShelter: nextShelter,
+        plan: nextPlan,
+        currentStep: 0,
+        doneItems: [],
+        entryStage: 'app',
+        announcement: `${nextPlan.label}: ${nextPlan.headline}. ${nextPlan.sub}`,
+        history: [
+          { at: Date.now(), intent: nextPlan.intent, label: nextPlan.label, source: nextPlan.source, widgets: nextPlan.widgets.length },
+          ...s.history,
+        ].slice(0, 40),
       })
       persist()
-      apply(build(s.alert.active ? 'cyclone_evacuation' : 'home', 'profile'), { blueprint: false })
+      if (selectedNeeds.includes('blind') && !selectedNeeds.includes('deaf')) {
+        speak(`${nextPlan.headline}. ${nextPlan.sub} ${nextPlan.reason}`)
+      }
       requestAnimationFrame(() => {
         document.getElementById('dashboard-heading')?.focus()
       })

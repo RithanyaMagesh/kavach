@@ -6,7 +6,7 @@ import { Landing } from './components/Landing'
 import { Questionnaire } from './components/Questionnaire'
 import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
 import { hasBackend } from './lib/api'
-import { unlockAudio } from './lib/senses'
+import { speak, unlockAudio } from './lib/senses'
 import { connectStream } from './lib/stream'
 import { accessibilityNeedsOf, useStore } from './store'
 
@@ -19,6 +19,7 @@ export default function App() {
   const headline = useStore((s) => s.plan.headline)
   const announcement = useStore((s) => s.announcement)
   const setWidth = useStore((s) => s.setWidth)
+  const toggleDemoBar = useStore((s) => s.toggleDemoBar)
   const needs = accessibilityNeedsOf(profile, prefs)
 
   useEffect(() => {
@@ -88,6 +89,10 @@ export default function App() {
         s.sendSOS()
       } else if ((e.key === 'n' || e.key === 'N') && s.plan.guided) {
         s.nextStep()
+      } else if ((e.key === 'r' || e.key === 'R') && accessibilityNeedsOf(s.profile, s.prefs).blind) {
+        e.preventDefault()
+        const activeStep = s.plan.steps[s.currentStep]?.label
+        speak(`${s.plan.headline}. ${s.plan.sub}${activeStep ? ` Current step: ${activeStep}.` : ''}`)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -116,8 +121,11 @@ export default function App() {
               <PlanHeader />
               <InferredCard />
               <Dashboard />
-              <footer className="border-t border-line pt-4 text-xs text-muted">
-                Kavach is a hackathon prototype. Alerts, shelters, people and messages are simulated. In a real emergency, call 112.
+              <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-xs text-muted">
+                <span>Kavach is a hackathon prototype. Alerts, shelters, people and messages are simulated. In a real emergency, call 112.</span>
+                <button type="button" onClick={toggleDemoBar} className="font-mono text-[11px] underline underline-offset-4 hover:text-ink">
+                  Demo controls
+                </button>
               </footer>
             </main>
           </div>

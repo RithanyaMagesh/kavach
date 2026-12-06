@@ -294,56 +294,67 @@ function RouteMap() {
 
   return (
     <div onClick={() => record('route')}>
-      <svg viewBox="0 0 640 300" className="w-full rounded-lg border border-line" role="img" aria-label={`Map from your home to ${shelter.name}, ${shelter.distanceM} metres`}>
-        <rect width="640" height="300" fill="var(--k-subtle)" />
-        <path d="M560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L640 300 L640 0 Z" fill="var(--k-sea)" />
-        <path d="M470 0 L560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L470 300 Z" fill="var(--k-zone)" />
-        <text x="498" y="24" fontSize="11" fill="var(--k-muted)">Flood zone</text>
-        <text x="590" y="150" fontSize="11" fill="var(--k-muted)" transform="rotate(90 590 150)">Bay of Bengal</text>
-        <g stroke="var(--k-road)" strokeWidth="10" strokeLinecap="round" fill="none">
-          <path d="M30 236 H540" />
-          <path d="M300 30 V280" />
-          <path d="M70 60 V236" />
-          <path d="M176 236 V150 L236 96" />
-          <path d="M150 52 H300" />
-          <path d="M432 236 V270" />
-          <path d="M512 120 V236" />
-        </g>
-        <text x="110" y="258" fontSize="11" fill="var(--k-muted)">Gandhi Road</text>
-        <text x="306" y="44" fontSize="11" fill="var(--k-muted)">Market Street</text>
-        <g>
-          <rect x="166" y="180" width="20" height="14" rx="2" fill="var(--k-surface)" stroke="var(--k-warn)" />
-          <text x="192" y="191" fontSize="10" fill="var(--k-warn)">Stairs</text>
-        </g>
-        <polyline points={pts} fill="none" stroke="var(--k-muted)" strokeWidth="3" strokeDasharray="6 6" strokeLinejoin="round" />
-        <polyline
-          points={pts}
-          fill="none"
-          stroke={progressColor}
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          pathLength={1}
-          strokeDasharray={`${frac} 1`}
-        />
-        {SHELTERS.map((s) => {
-          const sel = s.id === shelter.id
-          const unusable = !s.open || (wheelchair && !s.stepFree)
-          return (
-            <g key={s.id}>
-              <circle cx={s.x} cy={s.y} r={sel ? 9 : 6} fill={unusable ? 'var(--k-border-strong)' : sel ? progressColor : 'var(--k-surface)'} stroke={unusable ? 'var(--k-border-strong)' : progressColor} strokeWidth="2" />
-              <text x={s.x + 12} y={s.y + 4} fontSize={sel ? 12 : 11} fontWeight={sel ? 600 : 400} fill={unusable ? 'var(--k-muted)' : 'var(--k-text)'}>
-                {s.short}
-              </text>
-            </g>
-          )
-        })}
-        <circle cx={HOME_POS[0]} cy={HOME_POS[1]} r="8" fill="var(--k-text)" />
-        <text x={HOME_POS[0] - 10} y={HOME_POS[1] + 26} fontSize="12" fontWeight="600" fill="var(--k-text)">
-          You
-        </text>
-        {walked > 0 && <circle cx={dot[0]} cy={dot[1]} r="7" fill={progressColor} stroke="var(--k-surface)" strokeWidth="2" />}
-      </svg>
+      {blind ? (
+        <ol className="space-y-2 rounded-lg border border-line bg-subtle p-4 text-sm">
+          <li className="font-medium">1. Leave home onto Gandhi Road.</li>
+          <li>
+            2. Continue <span className="font-mono tnum">{shelter.distanceM} m</span> (about {shelter.walkMin} min walk).
+            {!shelter.stepFree && ' Warning: footbridge with stairs on route.'}
+          </li>
+          <li>3. Arrive at {shelter.name}.</li>
+        </ol>
+      ) : (
+        <svg viewBox="0 0 640 300" className="w-full rounded-lg border border-line" role="img" aria-label={`Map from your home to ${shelter.name}, ${shelter.distanceM} metres`}>
+          <rect width="640" height="300" fill="var(--k-subtle)" />
+          <path d="M560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L640 300 L640 0 Z" fill="var(--k-sea)" />
+          <path d="M470 0 L560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L470 300 Z" fill="var(--k-zone)" />
+          <text x="498" y="24" fontSize="11" fill="var(--k-muted)">Flood zone</text>
+          <text x="590" y="150" fontSize="11" fill="var(--k-muted)" transform="rotate(90 590 150)">Bay of Bengal</text>
+          <g stroke="var(--k-road)" strokeWidth="10" strokeLinecap="round" fill="none">
+            <path d="M30 236 H540" />
+            <path d="M300 30 V280" />
+            <path d="M70 60 V236" />
+            <path d="M176 236 V150 L236 96" />
+            <path d="M150 52 H300" />
+            <path d="M432 236 V270" />
+            <path d="M512 120 V236" />
+          </g>
+          <text x="110" y="258" fontSize="11" fill="var(--k-muted)">Gandhi Road</text>
+          <text x="306" y="44" fontSize="11" fill="var(--k-muted)">Market Street</text>
+          <g>
+            <rect x="166" y="180" width="20" height="14" rx="2" fill="var(--k-surface)" stroke="var(--k-warn)" />
+            <text x="192" y="191" fontSize="10" fill="var(--k-warn)">Stairs</text>
+          </g>
+          <polyline points={pts} fill="none" stroke="var(--k-muted)" strokeWidth="3" strokeDasharray="6 6" strokeLinejoin="round" />
+          <polyline
+            points={pts}
+            fill="none"
+            stroke={progressColor}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            pathLength={1}
+            strokeDasharray={`${frac} 1`}
+          />
+          {SHELTERS.map((s) => {
+            const sel = s.id === shelter.id
+            const unusable = !s.open || (wheelchair && !s.stepFree)
+            return (
+              <g key={s.id}>
+                <circle cx={s.x} cy={s.y} r={sel ? 9 : 6} fill={unusable ? 'var(--k-border-strong)' : sel ? progressColor : 'var(--k-surface)'} stroke={unusable ? 'var(--k-border-strong)' : progressColor} strokeWidth="2" />
+                <text x={s.x + 12} y={s.y + 4} fontSize={sel ? 12 : 11} fontWeight={sel ? 600 : 400} fill={unusable ? 'var(--k-muted)' : 'var(--k-text)'}>
+                  {s.short}
+                </text>
+              </g>
+            )
+          })}
+          <circle cx={HOME_POS[0]} cy={HOME_POS[1]} r="8" fill="var(--k-text)" />
+          <text x={HOME_POS[0] - 10} y={HOME_POS[1] + 26} fontSize="12" fontWeight="600" fill="var(--k-text)">
+            You
+          </text>
+          {walked > 0 && <circle cx={dot[0]} cy={dot[1]} r="7" fill={progressColor} stroke="var(--k-surface)" strokeWidth="2" />}
+        </svg>
+      )}
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">

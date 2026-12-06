@@ -325,6 +325,43 @@ function ProfilePicker() {
   )
 }
 
+function ActiveAdaptationStrip() {
+  const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const navigate = useStore((s) => s.navigate)
+  const a = accessibilityNeedsOf(profile, prefs)
+  const active: string[] = []
+  if (a.deaf) active.push('Deaf')
+  if (a.lowVision) active.push('Low vision')
+  if (a.blind) active.push('Blind')
+  if (a.wheelchair) active.push('Wheelchair')
+  if (a.elderly) active.push('Elderly')
+  const label = active.length > 0 ? active.join(' + ') : 'Standard'
+
+  const editMedicalCard = () => {
+    const el = document.getElementById('widget-medical_card')
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    } else {
+      navigate('home')
+      requestAnimationFrame(() => {
+        document.getElementById('widget-medical_card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-4 py-1.5 text-xs text-muted sm:px-6">
+      <span>
+        Tailored for: <strong className="font-medium text-ink">{label}</strong>
+      </span>
+      <button type="button" onClick={editMedicalCard} className="underline underline-offset-4 transition-colors hover:text-ink">
+        Edit in Medical Card
+      </button>
+    </div>
+  )
+}
+
 export function TopBar() {
   const alert = useStore((s) => s.alert)
   const checkedAt = useStore((s) => s.checkedAt)
@@ -350,52 +387,57 @@ export function TopBar() {
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg">
       {demoBarOpen && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="lg:hidden">
-              <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
-            </span>
-            <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
-            <span className="truncate">
-              Demo controls · {connLabel} · Checked {clock(checkedAt)}
-            </span>
+        <div className="border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="lg:hidden">
+                <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
+              </span>
+              <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
+              <span className="truncate">
+                Demo controls · {connLabel} · Checked {clock(checkedAt)}
+              </span>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              {mode === 'crisis' && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={contrast === 'daylight'}
+                  onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
+                >
+                  <Sun size={15} aria-hidden="true" />
+                  <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={resetToLanding}>
+                Reset to Landing
+              </Button>
+              {alert.active ? (
+                <Button size="sm" onClick={endAlert}>
+                  End alert (demo)
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline-danger" onClick={fireAlert}>
+                  <Siren size={15} aria-hidden="true" />
+                  <span className="hidden sm:inline">Simulate cyclone alert</span>
+                  <span className="sm:hidden">Alert</span>
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-            {mode === 'crisis' && (
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-pressed={contrast === 'daylight'}
-                onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
-              >
-                <Sun size={15} aria-hidden="true" />
-                <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={resetToLanding}>
-              Reset to Landing
-            </Button>
-            {alert.active ? (
-              <Button size="sm" onClick={endAlert}>
-                End alert (demo)
-              </Button>
-            ) : (
-              <Button size="sm" variant="outline-danger" onClick={fireAlert}>
-                <Siren size={15} aria-hidden="true" />
-                <span className="hidden sm:inline">Simulate cyclone alert</span>
-                <span className="sm:hidden">Alert</span>
-              </Button>
-            )}
+          <div className="mt-2 border-t border-line/60 pt-2">
+            <ProfilePicker />
           </div>
         </div>
       )}
       <div className="flex flex-col gap-3 px-4 py-3 sm:px-6 md:flex-row md:items-start">
         <CommandBar />
-        <ProfilePicker />
       </div>
-      {needs.wheelchair && (
+      <ActiveAdaptationStrip />
+      {(needs.wheelchair || needs.blind) && (
         <p className="px-4 pb-2 text-xs text-muted sm:px-6">
-          Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS, <kbd className="font-mono">Shift+D</kbd> demo bar
+          Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS{needs.blind ? <>, <kbd className="font-mono">R</kbd> read aloud</> : null}
         </p>
       )}
     </header>
