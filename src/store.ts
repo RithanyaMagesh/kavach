@@ -23,7 +23,7 @@ import type {
 } from './engine/types'
 import { cancelSosRemote, checkinShelterRemote, fetchState, flushSosQueue, hasBackend, submitSos } from './lib/api'
 import type { RemoteShelter } from './lib/api'
-import { prefersReducedMotion, siren, speak, unlockSenses, vibrate } from './lib/senses'
+import { prefersReducedMotion, setSpeechMuted, siren, speak, stopSpeaking, unlockSenses, vibrate } from './lib/senses'
 
 export type EntryStage = 'landing' | 'questionnaire' | 'app'
 
@@ -45,6 +45,7 @@ interface AlertState {
 interface Store {
   entryStage: EntryStage
   hasOnboarded: boolean
+  voiceMuted: boolean
   plan: LayoutPlan
   profile: ProfileId
   contrast: ContrastMode
@@ -110,6 +111,8 @@ interface Store {
   syncFromServer: () => Promise<void>
   applyServerEvent: (event: string, data: unknown) => void
   setEntryStage: (stage: EntryStage) => void
+  setVoiceMuted: (muted: boolean) => void
+  toggleVoiceMuted: () => void
   completeOnboarding: (needs: Need[], armSenses: boolean) => void
   skipToApp: () => void
   resetToLanding: () => void
@@ -119,6 +122,7 @@ const STORAGE_KEY = 'kavach:v1'
 
 interface Saved {
   hasOnboarded: boolean
+  voiceMuted: boolean
   profile: ProfileId
   contrast: ContrastMode
   blueprintEnabled: boolean
@@ -208,6 +212,8 @@ const saved = load()
 const initialWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
 const skipParam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('skip') === '1'
 const initialHasOnboarded = Boolean(saved.hasOnboarded)
+const initialVoiceMuted = Boolean(saved.voiceMuted)
+setSpeechMuted(initialVoiceMuted)
 const initialEntryStage: EntryStage = skipParam || initialHasOnboarded ? 'app' : 'landing'
 const initialPrefs: Prefs = { pinned: [], hidden: {}, ratings: [], needs: [], ...saved.prefs }
 const initialProfile: ProfileId = saved.profile ?? 'default'
@@ -235,6 +241,7 @@ export const useStore = create<Store>((set, get) => {
     const s = get()
     save({
       hasOnboarded: s.hasOnboarded,
+      voiceMuted: s.voiceMuted,
       profile: s.profile,
       contrast: s.contrast,
       blueprintEnabled: s.blueprintEnabled,
@@ -281,6 +288,7 @@ export const useStore = create<Store>((set, get) => {
   return {
     entryStage: initialEntryStage,
     hasOnboarded: initialHasOnboarded,
+    voiceMuted: initialVoiceMuted,
     plan: initialPlan,
     profile: initialProfile,
     contrast: initialContrast,
@@ -693,6 +701,18 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setEntryStage: (entryStage) => set({ entryStage }),
+
+    setVoiceMuted: (voiceMuted) => {
+      setSpeechMuted(voiceMuted)
+      if (voiceMuted) stopSpeaking()
+      set({ voiceMuted })
+      persist()
+    },
+
+    toggleVoiceMuted: () => {
+      const next = !get().voiceMuted
+      get().setVoiceMuted(next)
+    },
 
     completeOnboarding: (selectedNeeds, armSenses) => {
       if (armSenses) unlockSenses()

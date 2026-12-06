@@ -1,18 +1,34 @@
 /* Sound, speech and vibration, each guarded because browser support varies. */
 
-export function speak(text: string) {
+let speechMuted = false
+
+export function isSpeechMuted(): boolean {
+  return speechMuted
+}
+
+export function setSpeechMuted(muted: boolean) {
+  speechMuted = muted
+  if (muted) stopSpeaking()
+}
+
+export function speakText(text: string, opts?: { rate?: number }): boolean {
+  if (speechMuted) return false
   try {
     const synth = window.speechSynthesis
     if (!synth) return false
     synth.cancel()
     const u = new SpeechSynthesisUtterance(text)
-    u.rate = 0.92
+    u.rate = opts?.rate ?? 1.0
     u.lang = 'en-IN'
     synth.speak(u)
     return true
   } catch {
     return false
   }
+}
+
+export function speak(text: string) {
+  return speakText(text, { rate: 0.92 })
 }
 
 export function stopSpeaking() {

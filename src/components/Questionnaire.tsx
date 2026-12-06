@@ -1,6 +1,8 @@
+import { Volume2, VolumeX } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Need } from '../engine/types'
+import { speakText, stopSpeaking } from '../lib/senses'
 import { useStore } from '../store'
 
 interface Option {
@@ -107,8 +109,15 @@ const QUESTIONS: Question[] = [
   },
 ]
 
+function buildQuestionSpeech(stepIndex: number, q: Question): string {
+  const opts = q.options.map((o, i) => `Press ${i + 1} for ${o.label}.`).join(' ')
+  return `Question ${stepIndex + 1} of 4. ${q.prompt} ${opts}`
+}
+
 export function Questionnaire() {
   const initialNeeds = useStore((s) => s.prefs.needs)
+  const voiceMuted = useStore((s) => s.voiceMuted)
+  const toggleVoiceMuted = useStore((s) => s.toggleVoiceMuted)
   const skipToApp = useStore((s) => s.skipToApp)
   const setEntryStage = useStore((s) => s.setEntryStage)
   const completeOnboarding = useStore((s) => s.completeOnboarding)
@@ -123,6 +132,9 @@ export function Questionnaire() {
     wheelchair: initialNeeds.includes('wheelchair'),
     elderly: initialNeeds.includes('elderly'),
   })
+
+  const containerRef = useRef<HTMLDivElement>(null)
+  const interactedRef = useRef(false)
 
   const current = QUESTIONS[step]
   const isLast = step === QUESTIONS.length - 1
@@ -142,41 +154,111 @@ export function Questionnaire() {
     return items
   }, [answers])
 
-  const goToStep = (next: number) => {
-    setDirection(next > step ? 1 : -1)
-    setStep(next)
-  }
+  const readCurrent = useCallback(
+    (idx = step) => {
+      if (useStore.getState().voiceMuted) return
+      const q = QUESTIONS[idx]
+      if (q) speakText(buildQuestionSpeech(idx, q), { rate: 1.0 })
+    },
+    [step],
+  )
 
-  const choose = (patch: Partial<Record<Need, boolean>>) => {
-    setAnswers((prev) => ({ ...prev, ...patch }))
-    if (!isLast) {
-      goToStep(step + 1)
+  useEffect(() => {
+    if (!voiceMuted) {
+      readCurrent(step)
     }
-  }
+  }, [step, voiceMuted, readCurrent])
 
-  const finish = () => {
+  useEffect(() => {
+    const node = containerRef.current
+    if (!node) return
+    const onFirstGesture = () => {
+      if (interactedRef.current) return
+      interactedRef.current = true
+      const s = useStore.getState()
+      if (!s.voiceMuted && typeof window !== 'undefined' && window.speechSynthesis && !window.speechSynthesis.speaking) {
+        readCurrent(step)
+      }
+    }
+    node.addEventListener('pointerdown', onFirstGesture, { once: true })
+    node.addEventListener('keydown', onFirstGesture, { once: true })
+    return () => {
+      node.removeEventListener('pointerdown', onFirstGesture)
+      node.removeEventListener('keydown', onFirstGesture)
+    }
+  }, [readCurrent, step])
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking()
+    }
+  }, [])
+
+  const goToStep = useCallback(
+    (next: number) => {
+      setDirection(next > step ? 1 : -1)
+      setStep(next)
+    },
+    [step],
+  )
+
+  const choose = useCallback(
+    (opt: Option) => {
+      setAnswers((prev) => ({ ...prev, ...opt.patch }))
+      if (!isLast) {
+        goToStep(step + 1)
+      } else if (!useStore.getState().voiceMuted) {
+        speakText(`Selected: ${opt.label}. Press Enter or Open my Kavach screen to continue.`, { rate: 1.0 })
+      }
+    },
+    [goToStep, isLast, step],
+  )
+
+  const finish = useCallback(() => {
+    stopSpeaking()
     completeOnboarding(selectedNeeds, true)
-  }
+  }, [completeOnboarding, selectedNeeds])
+
+  const handleToggleMute = useCallback(() => {
+    const willUnmute = useStore.getState().voiceMuted
+    toggleVoiceMuted()
+    if (willUnmute) {
+      const q = QUESTIONS[step]
+      if (q) speakText(buildQuestionSpeech(step, q), { rate: 1.0 })
+    }
+  }, [step, toggleVoiceMuted])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault()
+        handleToggleMute()
+        return
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault()
+        readCurrent(step)
+        return
+      }
       const idx = Number(e.key) - 1
       if (idx >= 0 && idx < current.options.length) {
-        const opt = current.options[idx]
-        setAnswers((prev) => ({ ...prev, ...opt.patch }))
-        if (!isLast) {
-          setDirection(1)
-          setStep((s) => s + 1)
-        }
+        choose(current.options[idx])
+        return
+      }
+      if (e.key === 'Enter' && document.activeElement?.tagName !== 'BUTTON') {
+        e.preventDefault()
+        if (isLast) finish()
+        else goToStep(step + 1)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [current, isLast])
+  }, [choose, current, finish, goToStep, handleToggleMute, isLast, readCurrent, step])
 
   return (
-    <div className="flex min-h-dvh flex-col overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
-      <header className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-6">
+    <div ref={containerRef} className="flex min-h-dvh flex-col overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
+      <header className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between gap-3 px-6">
         <div className="flex items-center gap-2">
           <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3" stroke="#1A1A1A" strokeWidth="1.5" />
@@ -184,14 +266,30 @@ export function Questionnaire() {
           </svg>
           <span className="text-base font-semibold tracking-tight">Kavach</span>
         </div>
+
         <span className="font-mono text-xs text-[#5C5852]">Step {step + 1} of 4</span>
-        <button
-          type="button"
-          onClick={skipToApp}
-          className="text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
-        >
-          Skip to dashboard
-        </button>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            aria-pressed={voiceMuted}
+            onClick={handleToggleMute}
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#E6E2D8] bg-[#FFFFFF] px-2.5 py-1.5 text-xs font-medium text-[#1A1A1A] transition-colors hover:border-[#C9C4B8]"
+          >
+            {voiceMuted ? <VolumeX size={14} aria-hidden="true" /> : <Volume2 size={14} aria-hidden="true" />}
+            <span>{voiceMuted ? 'Voice muted' : 'Mute voice'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              stopSpeaking()
+              skipToApp()
+            }}
+            className="hidden text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A] sm:inline"
+          >
+            Skip to dashboard
+          </button>
+        </div>
       </header>
 
       <div className="mx-auto w-full max-w-3xl px-6">
@@ -210,9 +308,12 @@ export function Questionnaire() {
             transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 28 }}
           />
         </div>
+        <p className="mt-2 font-mono text-[11px] text-[#5C5852]" aria-live="polite">
+          {voiceMuted ? 'Voice muted · Press M to unmute' : 'Auto-reading active · Press R to repeat, M to mute'}
+        </p>
       </div>
 
-      <main id="main" className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-10">
+      <main id="main" className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-8">
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={current.id}
@@ -237,7 +338,7 @@ export function Questionnaire() {
                     role="radio"
                     aria-checked={selected}
                     whileTap={reduced ? undefined : { scale: 0.99 }}
-                    onClick={() => choose(opt.patch)}
+                    onClick={() => choose(opt)}
                     className={`flex min-h-14 w-full items-start gap-3.5 rounded-[8px] border-2 p-4 text-left transition-colors ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
                   >
                     <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-[#C9C4B8] bg-[#FFFFFF] font-mono text-xs text-[#5C5852]">
@@ -292,7 +393,14 @@ export function Questionnaire() {
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
-                onClick={() => (step === 0 ? setEntryStage('landing') : goToStep(step - 1))}
+                onClick={() => {
+                  if (step === 0) {
+                    stopSpeaking()
+                    setEntryStage('landing')
+                  } else {
+                    goToStep(step - 1)
+                  }
+                }}
                 className="text-left text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
               >
                 &lt;- Back
