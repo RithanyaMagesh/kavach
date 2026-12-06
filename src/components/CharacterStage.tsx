@@ -123,7 +123,7 @@ export function CharacterStage({ src, alt, variant, className = '' }: CharacterS
             src={src}
             alt={alt}
             onError={() => setFailed(true)}
-            className="pointer-events-none relative z-10 h-auto w-full object-contain mix-blend-multiply select-none"
+            className="pointer-events-none relative z-10 mx-auto h-auto w-full max-w-[260px] object-contain mix-blend-multiply select-none"
           />
         ) : (
           <div className="h-44 w-full" aria-hidden="true" />
