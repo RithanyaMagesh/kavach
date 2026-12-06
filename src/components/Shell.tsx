@@ -1,12 +1,8 @@
 import {
-  Accessibility,
-  Braces,
   Check,
   Cpu,
   House,
-  Layers,
   LifeBuoy,
-  Lightbulb,
   ListChecks,
   Mic,
   MicOff,
@@ -16,8 +12,6 @@ import {
   Siren,
   Sparkles,
   Sun,
-  ThumbsDown,
-  ThumbsUp,
   Users,
   X,
 } from 'lucide-react'
@@ -30,7 +24,7 @@ import { SUGGESTIONS } from '../engine/intent'
 import type { IntentId, PlanSource, ProfileId } from '../engine/types'
 import { clock } from '../lib/senses'
 import { accessibilityNeedsOf, needsOf, useStore } from '../store'
-import { Badge, Button } from './ui'
+import { Button } from './ui'
 
 const VIEWS: { intent: IntentId; label: string; icon: ReactNode }[] = [
   { intent: 'home', label: 'Overview', icon: <House size={16} aria-hidden="true" /> },
@@ -330,44 +324,15 @@ function ProfilePicker() {
   )
 }
 
-async function runAxe() {
-  const id = toast.loading('Running accessibility check…')
-  try {
-    const axe = (await import('axe-core')).default
-    const root = document.getElementById('app-root')
-    if (!root) return
-    const res = await axe.run(root, { resultTypes: ['violations'] })
-    const issues = res.violations.reduce((n, v) => n + v.nodes.length, 0)
-    if (issues === 0) {
-      toast.success('No accessibility issues found', { id, description: `${res.passes.length} automated WCAG rules passed on this screen.` })
-    } else {
-      toast.error(`${issues} accessibility issue${issues > 1 ? 's' : ''} found`, {
-        id,
-        description: res.violations
-          .slice(0, 3)
-          .map((v) => v.help)
-          .join(' · '),
-      })
-      console.table(res.violations.map((v) => ({ rule: v.id, impact: v.impact, nodes: v.nodes.length })))
-    }
-  } catch {
-    toast.error('Accessibility check could not run', { id })
-  }
-}
-
 export function TopBar() {
   const alert = useStore((s) => s.alert)
   const checkedAt = useStore((s) => s.checkedAt)
   const fireAlert = useStore((s) => s.fireAlert)
   const endAlert = useStore((s) => s.endAlert)
-  const setInspector = useStore((s) => s.setInspector)
-  const inspectorOpen = useStore((s) => s.inspectorOpen)
   const profile = useStore((s) => s.profile)
   const prefs = useStore((s) => s.prefs)
   const contrast = useStore((s) => s.contrast)
   const setContrast = useStore((s) => s.setContrast)
-  const blueprintEnabled = useStore((s) => s.blueprintEnabled)
-  const setBlueprintEnabled = useStore((s) => s.setBlueprintEnabled)
   const demoBarOpen = useStore((s) => s.demoBarOpen)
   const connectionStatus = useStore((s) => s.connectionStatus)
   const mode = useStore((s) => s.plan.mode)
@@ -405,18 +370,6 @@ export function TopBar() {
                 <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
               </Button>
             )}
-            <Button size="sm" variant="ghost" aria-pressed={blueprintEnabled} onClick={() => setBlueprintEnabled(!blueprintEnabled)}>
-              <Layers size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Blueprint {blueprintEnabled ? 'on' : 'off'}</span>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setInspector(!inspectorOpen)} aria-pressed={inspectorOpen}>
-              <Braces size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Layout plan</span>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={runAxe}>
-              <Accessibility size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Accessibility check</span>
-            </Button>
             {alert.active ? (
               <Button size="sm" onClick={endAlert}>
                 End alert (demo)
@@ -444,73 +397,14 @@ export function TopBar() {
   )
 }
 
-function urgencyTone(u: string): 'neutral' | 'warn' | 'danger' {
-  return u === 'critical' ? 'danger' : u === 'high' || u === 'elevated' ? 'warn' : 'neutral'
-}
-
-function WhyCard() {
-  const plan = useStore((s) => s.plan)
-  const rate = useStore((s) => s.rate)
-  const replay = useStore((s) => s.replayBlueprint)
-  const setInspector = useStore((s) => s.setInspector)
-  const [voted, setVoted] = useState<number | null>(null)
-  return (
-    <aside className="rounded-xl border border-line bg-surface p-4 xl:w-[400px] xl:shrink-0" aria-label="Why this screen">
-      <p className="mb-1.5 inline-flex items-center gap-2 text-sm font-medium">
-        <Lightbulb size={16} className="text-warn" aria-hidden="true" /> Why this screen
-      </p>
-      <p className="text-sm text-muted">{plan.reason}</p>
-      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
-        <span className="mr-1 text-xs text-muted">Helpful?</span>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label="Yes, this layout helped"
-          aria-pressed={voted === plan.createdAt}
-          onClick={() => {
-            setVoted(plan.createdAt)
-            rate(true)
-          }}
-        >
-          <ThumbsUp size={15} aria-hidden="true" />
-        </Button>
-        <Button size="sm" variant="ghost" aria-label="No, show me less" onClick={() => rate(false)}>
-          <ThumbsDown size={15} aria-hidden="true" />
-        </Button>
-        <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={replay}>
-          <Layers size={15} aria-hidden="true" /> How it was built
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => setInspector(true)}>
-          <Braces size={15} aria-hidden="true" /> Plan
-        </Button>
-      </div>
-    </aside>
-  )
-}
-
 export function PlanHeader() {
   const plan = useStore((s) => s.plan)
-  const width = useStore((s) => s.width)
   const crisis = plan.mode === 'crisis'
   return (
-    <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap gap-1.5">
-          <Badge tone="primary">
-            <Sparkles size={12} aria-hidden="true" /> Intent: {plan.label} · {Math.round(plan.confidence * 100)}%
-          </Badge>
-          <Badge tone={urgencyTone(plan.urgency)}>Urgency: {plan.urgency}</Badge>
-          <Badge>{SOURCE_LABEL[plan.source]}</Badge>
-          <Badge>
-            {plan.device === 'phone' ? 'Phone' : plan.device === 'tablet' ? 'Tablet' : 'Desktop'} · {width}px
-          </Badge>
-        </div>
-        {plan.query && <p className="mb-1 text-sm text-muted">You said: “{plan.query}”</p>}
-        <h1 className={`font-semibold tracking-tight ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>{plan.headline}</h1>
-        <p className={`mt-2 max-w-2xl ${crisis ? 'text-lg' : 'text-base'} text-muted`}>{plan.sub}</p>
-      </div>
-      <WhyCard />
+    <div className="min-w-0">
+      {plan.query && <p className="mb-1 text-sm text-muted">You said: “{plan.query}”</p>}
+      <h1 className={`font-semibold tracking-tight ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>{plan.headline}</h1>
+      <p className={`mt-2 max-w-2xl ${crisis ? 'text-lg' : 'text-base'} text-muted`}>{plan.sub}</p>
     </div>
   )
 }
