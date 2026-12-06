@@ -37,13 +37,6 @@ export function Landing() {
           >
             Skip to app
           </button>
-          <button
-            type="button"
-            onClick={() => setEntryStage('questionnaire')}
-            className="rounded-[6px] bg-[#1F4D3A] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
-          >
-            Build your safety screen
-          </button>
         </div>
       </header>
 
