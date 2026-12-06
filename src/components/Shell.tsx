@@ -38,6 +38,7 @@ const PROFILES: { id: ProfileId; label: string }[] = [
   { id: 'default', label: 'Default' },
   { id: 'deaf', label: 'Deaf' },
   { id: 'lowvision', label: 'Low vision' },
+  { id: 'blind', label: 'Blind' },
   { id: 'motor', label: 'Wheelchair' },
   { id: 'elderly', label: 'Elderly' },
 ]

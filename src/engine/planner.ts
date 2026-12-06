@@ -184,7 +184,7 @@ function capFor(c: PlanContext, mode: Mode): number {
   if (c.device === 'phone') cap = crisis ? 3 : 6
   else if (c.device === 'tablet') cap = crisis ? 4 : 12
   else cap = crisis ? (c.width < 1180 ? 5 : 6) : 20
-  if (c.needs.lowVision) cap = Math.min(cap, crisis ? 3 : 6)
+  if (c.needs.lowVision || c.needs.blind) cap = Math.min(cap, crisis ? 3 : 6)
   if (c.needs.elderly) cap = Math.min(cap, crisis ? 3 : 8)
   return cap
 }
@@ -214,12 +214,13 @@ export function buildPlan(
   }
 
   // 2. Composable accessibility needs.
-  const { wheelchair, deaf, lowVision, elderly } = c.needs
+  const { wheelchair, deaf, lowVision, blind, elderly } = c.needs
   if (wheelchair && widgets.some((x) => x.id === 'shelters' || x.id === 'route_map')) {
     notes.push('Only step-free shelters and routes are shown because you use a wheelchair.')
   }
   if (deaf) notes.push('Call buttons are replaced with text, and alerts are visual.')
   if (lowVision) notes.push('Text is larger and fewer things are on screen for low vision.')
+  if (blind) notes.push('Audio-first narration is on and layout is simplified to a single linear column for screen readers.')
   if (elderly) notes.push('Instructions use simple words, one step at a time.')
 
   // 3. Was the last layout for this intent helpful?
@@ -241,7 +242,7 @@ export function buildPlan(
     )
     SAFETY.forEach((id) => widgets.some((x) => x.id === id) && keep.add(id))
     widgets = widgets.filter((x) => keep.has(x.id))
-    if (!lowVision && !elderly) {
+    if (!lowVision && !blind && !elderly) {
       if (c.device === 'phone') notes.push(`Showing ${widgets.length} of ${total} because you're on a phone.`)
       else if (c.device === 'tablet') notes.push(`Showing ${widgets.length} of ${total} because you're on a tablet.`)
       else if (t.mode === 'crisis' && c.width < 1180) notes.push(`Showing ${widgets.length} of ${total} because the window is narrow.`)
@@ -249,8 +250,8 @@ export function buildPlan(
     }
   }
 
-  // 5. Big, simple layouts for low vision and elderly users.
-  if (lowVision) widgets = widgets.map((x) => ({ ...x, size: 'full' as Size }))
+  // 5. Big, simple layouts for low vision, blind, and elderly users.
+  if (lowVision || blind) widgets = widgets.map((x) => ({ ...x, size: 'full' as Size }))
   if (elderly) widgets = widgets.map((x) => ({ ...x, size: x.size === 'sm' || x.size === 'md' ? 'lg' : x.size }))
 
   const steps = [...t.steps]
@@ -274,7 +275,7 @@ export function buildPlan(
     source: opts.source,
     query: opts.query,
     guided: t.guided,
-    stepMode: t.mode === 'crisis' && (elderly || lowVision),
+    stepMode: t.mode === 'crisis' && (elderly || lowVision || blind),
     device: c.device,
     createdAt: Date.now(),
   }

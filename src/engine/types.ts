@@ -3,12 +3,13 @@ export type Mode = 'calm' | 'crisis'
 export type ContrastMode = 'auto' | 'daylight'
 export type Size = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 export type DeviceClass = 'phone' | 'tablet' | 'desktop'
-export type ProfileId = 'default' | 'deaf' | 'lowvision' | 'motor' | 'elderly' | 'custom'
-export type Need = 'wheelchair' | 'deaf' | 'lowvision' | 'elderly'
+export type ProfileId = 'default' | 'deaf' | 'lowvision' | 'blind' | 'motor' | 'elderly' | 'custom'
+export type Need = 'wheelchair' | 'deaf' | 'lowvision' | 'blind' | 'elderly'
 
 export interface AccessibilityNeeds {
   deaf: boolean
   lowVision: boolean
+  blind: boolean
   wheelchair: boolean
   elderly: boolean
 }

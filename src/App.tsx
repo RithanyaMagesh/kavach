@@ -27,12 +27,13 @@ export default function App() {
     root.dataset.profile = profile
     root.dataset.contrast = contrast
     root.dataset.lowvision = String(needs.lowVision)
+    root.dataset.blind = String(needs.blind)
     root.dataset.wheelchair = String(needs.wheelchair)
     root.dataset.deaf = String(needs.deaf)
     root.dataset.elderly = String(needs.elderly)
     root.style.fontSize = entryStage === 'app' && needs.lowVision ? '20px' : entryStage === 'app' && needs.elderly ? '18px' : ''
     document.title = entryStage === 'app' && mode === 'crisis' ? `${headline} · Kavach` : 'Kavach'
-  }, [entryStage, mode, profile, contrast, needs.lowVision, needs.wheelchair, needs.deaf, needs.elderly, headline])
+  }, [entryStage, mode, profile, contrast, needs.lowVision, needs.blind, needs.wheelchair, needs.deaf, needs.elderly, headline])
 
   useEffect(() => {
     if (!hasBackend) return

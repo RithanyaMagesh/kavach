@@ -164,6 +164,7 @@ export function needsOf(profile: ProfileId, prefs: Prefs): Need[] {
   if (profile === 'motor') set.add('wheelchair')
   if (profile === 'deaf') set.add('deaf')
   if (profile === 'lowvision') set.add('lowvision')
+  if (profile === 'blind') set.add('blind')
   if (profile === 'elderly') set.add('elderly')
   return [...set]
 }
@@ -173,6 +174,7 @@ export function accessibilityNeedsOf(profile: ProfileId, prefs: Prefs): Accessib
   return {
     deaf: list.includes('deaf'),
     lowVision: list.includes('lowvision'),
+    blind: list.includes('blind'),
     wheelchair: list.includes('wheelchair'),
     elderly: list.includes('elderly'),
   }
@@ -269,7 +271,7 @@ export const useStore = create<Store>((set, get) => {
     if (needs.deaf) {
       set({ deafOverlay: true })
       vibrate([500, 250, 500, 250, 500])
-    } else if (needs.lowVision || needs.elderly) {
+    } else if (needs.blind || needs.lowVision || needs.elderly) {
       speak(`Cyclone warning. ${s.plan.headline}. ${s.plan.sub} ${steps}`)
     } else {
       siren()
@@ -325,7 +327,7 @@ export const useStore = create<Store>((set, get) => {
       set({ inferred: null })
       const needs = accessibilityNeedsOf(get().profile, get().prefs)
       if (plan.urgency === 'critical' && needs.deaf) vibrate([300, 150, 300])
-      if (plan.urgency === 'critical' && needs.lowVision) speak(`${plan.headline}. ${plan.sub}`)
+      if (plan.urgency === 'critical' && (needs.lowVision || needs.blind)) speak(`${plan.headline}. ${plan.sub}`)
       if (aiEnabled) {
         set({ aiStatus: 'thinking' })
         refineWithAI(plan, text, contextOf(get())).then((ai) => {

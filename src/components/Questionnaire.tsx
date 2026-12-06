@@ -4,79 +4,104 @@ import type { Need } from '../engine/types'
 import { useStore } from '../store'
 
 interface Option {
-  value: boolean
+  key: string
+  patch: Partial<Record<Need, boolean>>
   label: string
   detail: string
+  isSelected: (answers: Record<Need, boolean>) => boolean
 }
 
 interface Question {
-  id: Need
+  id: string
   prompt: string
-  options: [Option, Option]
+  options: Option[]
 }
 
 const QUESTIONS: Question[] = [
   {
-    id: 'deaf',
+    id: 'hearing',
     prompt: 'If an emergency siren sounds right now, how should Kavach get your attention?',
     options: [
       {
-        value: false,
+        key: 'sound',
+        patch: { deaf: false },
         label: 'Sound & visual alert (Standard)',
         detail: 'Plays an audible tone alongside on-screen warnings and call buttons.',
+        isSelected: (a) => !a.deaf,
       },
       {
-        value: true,
+        key: 'deaf',
+        patch: { deaf: true },
         label: 'Visual light pulse, vibration & live captions (Deaf / Hard of hearing)',
         detail: 'No siren audio. Uses pulsing screen border, vibration, visual cues, and Text SOS.',
+        isSelected: (a) => a.deaf,
       },
     ],
   },
   {
-    id: 'lowvision',
-    prompt: 'How do you read best when stressed or outdoors?',
+    id: 'vision',
+    prompt: 'How do you read or navigate best when stressed or outdoors?',
     options: [
       {
-        value: false,
+        key: 'standard',
+        patch: { lowvision: false, blind: false },
         label: 'Standard text & dark crisis screen',
         detail: 'Balanced multi-column grid with standard typography.',
+        isSelected: (a) => !a.lowvision && !a.blind,
       },
       {
-        value: true,
+        key: 'lowvision',
+        patch: { lowvision: true, blind: false },
         label: 'Extra-large text, daylight high-contrast & read aloud (Low vision)',
         detail: 'Single-column layout, larger font scale, and spoken alerts.',
+        isSelected: (a) => a.lowvision && !a.blind,
+      },
+      {
+        key: 'blind',
+        patch: { lowvision: false, blind: true },
+        label: 'Audio-first narration & screen-reader linear layout (Blind / Screen reader)',
+        detail: 'Spoken emergency briefings, text turn-by-turn route cues, and single-column structure.',
+        isSelected: (a) => a.blind,
       },
     ],
   },
   {
-    id: 'wheelchair',
+    id: 'mobility',
     prompt: 'Do you need step-free routes and accessible transport?',
     options: [
       {
-        value: false,
+        key: 'any',
+        patch: { wheelchair: false },
         label: 'Any safe route & shelter',
         detail: 'Shows all nearby open shelters including footbridge routes.',
+        isSelected: (a) => !a.wheelchair,
       },
       {
-        value: true,
+        key: 'wheelchair',
+        patch: { wheelchair: true },
         label: 'Step-free shelters, ramps & accessible transport only (Wheelchair / Mobility aid)',
         detail: 'Filters out stairs, promotes van pickup, and enlarges touch targets to 48px+.',
+        isSelected: (a) => a.wheelchair,
       },
     ],
   },
   {
-    id: 'elderly',
+    id: 'pacing',
     prompt: 'During an emergency, how much information do you want on screen at once?',
     options: [
       {
-        value: false,
+        key: 'full',
+        patch: { elderly: false },
         label: 'Full escape plan (all active steps + map)',
         detail: 'Displays all active evacuation steps and shelter details together.',
+        isSelected: (a) => !a.elderly,
       },
       {
-        value: true,
+        key: 'elderly',
+        patch: { elderly: true },
         label: 'One simple instruction at a time with big Done & Next buttons (Simplified / Elderly)',
         detail: 'Plain wording with one step visible at a time.',
+        isSelected: (a) => a.elderly,
       },
     ],
   },
@@ -92,6 +117,7 @@ export function Questionnaire() {
   const [answers, setAnswers] = useState<Record<Need, boolean>>({
     deaf: initialNeeds.includes('deaf'),
     lowvision: initialNeeds.includes('lowvision'),
+    blind: initialNeeds.includes('blind'),
     wheelchair: initialNeeds.includes('wheelchair'),
     elderly: initialNeeds.includes('elderly'),
   })
@@ -110,13 +136,14 @@ export function Questionnaire() {
     const items: string[] = []
     if (answers.deaf) items.push('Visual perimeter pulse + Text SOS')
     if (answers.lowvision) items.push('Daylight high-contrast + extra-large text')
+    if (answers.blind) items.push('Audio-first narration + screen-reader linear layout')
     if (answers.wheelchair) items.push('Step-free shelters only + 48px targets')
     if (answers.elderly) items.push('One simple step at a time')
     return `Your Kavach screen will use: ${items.join(', ')}.`
   }, [answers, selectedNeeds.length])
 
-  const choose = (val: boolean) => {
-    setAnswers((prev) => ({ ...prev, [current.id]: val }))
+  const choose = (patch: Partial<Record<Need, boolean>>) => {
+    setAnswers((prev) => ({ ...prev, ...patch }))
     if (!isLast) {
       setStep((s) => s + 1)
     }
@@ -128,11 +155,10 @@ export function Questionnaire() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === '1') {
-        setAnswers((prev) => ({ ...prev, [current.id]: current.options[0].value }))
-        if (!isLast) setStep((s) => s + 1)
-      } else if (e.key === '2') {
-        setAnswers((prev) => ({ ...prev, [current.id]: current.options[1].value }))
+      const idx = Number(e.key) - 1
+      if (idx >= 0 && idx < current.options.length) {
+        const opt = current.options[idx]
+        setAnswers((prev) => ({ ...prev, ...opt.patch }))
         if (!isLast) setStep((s) => s + 1)
       }
     }
@@ -180,14 +206,14 @@ export function Questionnaire() {
 
           <div className="mt-6 space-y-3" role="radiogroup" aria-label={current.prompt}>
             {current.options.map((opt, idx) => {
-              const selected = answers[current.id] === opt.value
+              const selected = opt.isSelected(answers)
               return (
                 <button
-                  key={opt.label}
+                  key={opt.key}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  onClick={() => choose(opt.value)}
+                  onClick={() => choose(opt.patch)}
                   className={`flex min-h-14 w-full items-start gap-3.5 rounded-[8px] border-2 p-4 text-left transition-colors ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
                 >
                   <span className="mt-0.5 shrink-0 font-mono text-xs text-[#5C5852]">{idx + 1}.</span>

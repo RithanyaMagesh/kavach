@@ -57,6 +57,7 @@ function useNeeds() {
     deaf: a.deaf,
     wheelchair: a.wheelchair,
     lowvision: a.lowVision,
+    blind: a.blind,
     elderly: a.elderly,
   }
 }
@@ -271,7 +272,7 @@ function pointAt(route: [number, number][], frac: number): [number, number] {
 }
 
 function RouteMap() {
-  const { wheelchair } = useNeeds()
+  const { wheelchair, blind } = useNeeds()
   const mode = useStore((s) => s.plan.mode)
   const selectedId = useStore((s) => s.selectedShelter)
   const walked = useStore((s) => s.walkedM)
@@ -355,11 +356,30 @@ function RouteMap() {
             </span>
           </div>
           {!shelter.stepFree && <p className="mt-1.5 text-[13px] text-warn">This route has stairs at the footbridge.</p>}
+          {blind && (
+            <p className="mt-1.5 text-sm text-muted">
+              Audio route: Leave home onto Gandhi Road, continue {shelter.distanceM} metres ({shelter.walkMin} minutes) to {shelter.name}.
+            </p>
+          )}
         </div>
-        <Button variant={mode === 'crisis' ? 'primary' : 'secondary'} size={mode === 'crisis' ? 'lg' : 'md'} onClick={startWalking} disabled={walking}>
-          <Footprints size={16} aria-hidden="true" />
-          {walking ? 'Tracking…' : walked >= shelter.distanceM ? 'Arrived' : "I'm on my way"}
-        </Button>
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {blind && (
+            <Button
+              size={mode === 'crisis' ? 'lg' : 'md'}
+              onClick={() =>
+                speak(
+                  `Route to ${shelter.name}. ${shelter.distanceM} metres, about ${shelter.walkMin} minutes walk. ${shelter.stepFree ? 'Step-free route.' : 'Warning: stairs at the footbridge.'}`,
+                )
+              }
+            >
+              <Volume2 size={16} aria-hidden="true" /> Read route
+            </Button>
+          )}
+          <Button variant={mode === 'crisis' ? 'primary' : 'secondary'} size={mode === 'crisis' ? 'lg' : 'md'} onClick={startWalking} disabled={walking}>
+            <Footprints size={16} aria-hidden="true" />
+            {walking ? 'Tracking…' : walked >= shelter.distanceM ? 'Arrived' : "I'm on my way"}
+          </Button>
+        </div>
       </div>
     </div>
   )
@@ -572,6 +592,7 @@ function MedicalCard() {
     { id: 'wheelchair' as const, label: 'I use a wheelchair' },
     { id: 'deaf' as const, label: "I'm deaf or hard of hearing" },
     { id: 'lowvision' as const, label: 'I have low vision' },
+    { id: 'blind' as const, label: 'I am blind or use a screen reader' },
     { id: 'elderly' as const, label: 'I prefer simple, one-step instructions' },
   ]
   return (
@@ -854,7 +875,7 @@ function SynchronizedISLCuePanel({ shelterName }: { shelterName: string }) {
 }
 
 function CrisisAlert() {
-  const { deaf, lowvision, elderly } = useNeeds()
+  const { deaf, lowvision, blind, elderly } = useNeeds()
   const alert = useStore((s) => s.alert)
   const plan = useStore((s) => s.plan)
   const [fallback] = useState(() => Date.now() + 40 * 60_000)
@@ -870,7 +891,7 @@ function CrisisAlert() {
         <p className="mt-1 max-w-xl text-base text-muted">
           {elderly ? 'A big storm is coming. Leave your house now.' : `Landfall expected near the ${TOWN.name} coast. Winds up to ${CYCLONE.windKmh} km/h. Leave by ${CYCLONE.leaveBy}.`}
         </p>
-        {(lowvision || elderly) && (
+        {(lowvision || blind || elderly) && (
           <Button className="mt-3" onClick={() => speak(`${plan.headline}. ${plan.sub}`)}>
             <Volume2 size={16} aria-hidden="true" /> Read aloud
           </Button>

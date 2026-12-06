@@ -3,6 +3,7 @@ import { z } from 'zod'
 export const NeedsSchema = z.object({
   deaf: z.boolean().default(false),
   lowVision: z.boolean().default(false),
+  blind: z.boolean().default(false),
   wheelchair: z.boolean().default(false),
   elderly: z.boolean().default(false),
 })
