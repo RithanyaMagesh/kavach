@@ -313,7 +313,7 @@ export function Questionnaire() {
         </p>
       </div>
 
-      <main id="main" className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-8">
+      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start px-6 pt-8 pb-14 sm:pt-12">
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={current.id}
@@ -323,12 +323,12 @@ export function Questionnaire() {
             exit={reduced ? { opacity: 1, x: 0 } : { opacity: 0, x: direction * -24 }}
             transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <p className="font-mono text-xs text-[#5C5852]">Question {step + 1} of 4</p>
-            <h1 className="mt-2 text-2xl leading-snug font-semibold tracking-tight text-[#1A1A1A] sm:text-3xl">
+            <p className="font-mono text-xs tracking-wide text-[#5C5852]">Question {step + 1} of 4</p>
+            <h1 className="mt-2.5 text-3xl leading-[1.15] font-semibold tracking-tight text-[#1A1A1A] sm:text-4xl">
               {current.prompt}
             </h1>
 
-            <div className="mt-6 space-y-3" role="radiogroup" aria-label={current.prompt}>
+            <div className="mt-7 space-y-4" role="radiogroup" aria-label={current.prompt}>
               {current.options.map((opt, idx) => {
                 const selected = opt.isSelected(answers)
                 return (
@@ -339,11 +339,11 @@ export function Questionnaire() {
                     aria-checked={selected}
                     whileTap={reduced ? undefined : { scale: 0.99 }}
                     onClick={() => choose(opt)}
-                    className={`flex min-h-14 w-full items-start gap-3.5 rounded-[8px] border-2 p-4 text-left transition-colors ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
+                    className={`flex min-h-16 w-full items-start gap-4 rounded-[8px] border-2 p-5 text-left transition-colors sm:p-6 ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
                   >
-                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-[#C9C4B8] bg-[#FFFFFF] font-mono text-xs text-[#5C5852]">
+                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[4px] border border-[#C9C4B8] bg-[#FFFFFF] font-mono text-xs font-medium text-[#5C5852]">
                       {selected ? (
-                        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
+                        <svg viewBox="0 0 16 16" className="size-4" fill="none" aria-hidden="true">
                           <motion.path
                             d="M3.5 8.5L6.5 11.5L12.5 4.5"
                             stroke="#1F4D3A"
@@ -360,8 +360,8 @@ export function Questionnaire() {
                       )}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-[#1A1A1A] sm:text-base">{opt.label}</span>
-                      <span className="mt-1 block text-xs leading-relaxed text-[#5C5852] sm:text-sm">{opt.detail}</span>
+                      <span className="block text-base font-semibold text-[#1A1A1A] sm:text-lg">{opt.label}</span>
+                      <span className="mt-1.5 block text-sm leading-relaxed text-[#5C5852] sm:text-[15px]">{opt.detail}</span>
                     </span>
                   </motion.button>
                 )
@@ -410,7 +410,7 @@ export function Questionnaire() {
                 <button
                   type="button"
                   onClick={finish}
-                  className="w-full rounded-[6px] bg-[#1F4D3A] px-8 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
+                  className="w-full rounded-[6px] bg-[#1F4D3A] px-8 py-4 text-base font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
                 >
                   Open my Kavach screen -&gt;
                 </button>
@@ -418,7 +418,7 @@ export function Questionnaire() {
                 <button
                   type="button"
                   onClick={() => goToStep(step + 1)}
-                  className="w-full rounded-[6px] bg-[#1F4D3A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
+                  className="w-full rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-base font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
                 >
                   Continue -&gt;
                 </button>
