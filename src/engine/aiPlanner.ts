@@ -61,11 +61,11 @@ export async function refineWithAI(base: LayoutPlan, query: string, ctx: PlanCon
     const stepIds = new Set(ai.steps.map((s) => s.id))
     let widgets = ai.widgets.filter((x, i, arr) => stepIds.has(x.step) && arr.findIndex((y) => y.id === x.id) === i)
     const maxCount = base.widgets.length
-    for (const safe of base.widgets.filter((x) => REGISTRY[x.id].safety)) {
+    for (const safe of base.widgets.filter((x) => REGISTRY[x.id].safetyFlag)) {
       if (!widgets.some((x) => x.id === safe.id)) widgets.unshift({ ...safe, step: ai.steps[0].id })
     }
     widgets = widgets.slice(0, Math.max(maxCount, 3))
-    if (ctx.profile === 'lowvision') widgets = widgets.map((x) => ({ ...x, size: 'full' }))
+    if (ctx.needs.lowVision) widgets = widgets.map((x) => ({ ...x, size: 'full' }))
     const shown = new Set(widgets.map((x) => x.id))
 
     return {

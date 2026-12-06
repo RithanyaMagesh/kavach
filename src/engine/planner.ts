@@ -16,11 +16,11 @@ interface Template {
 
 const w = (id: WidgetId, step: string, priority: number, size: Size): PlanWidget => ({ id, step, priority, size })
 
-const SAFETY: WidgetId[] = ['crisis_alert', 'sos', 'do_this_now']
+const SAFETY: WidgetId[] = ALL_WIDGETS.filter((id) => REGISTRY[id].safetyFlag)
 
 function template(intent: IntentId, c: PlanContext): Template {
   const crisis = c.alertActive
-  const wheelchair = c.prefs.needs.includes('wheelchair') || c.profile === 'motor'
+  const wheelchair = c.needs.wheelchair
   switch (intent) {
     case 'home': {
       const s = c.readyScore
@@ -44,7 +44,7 @@ function template(intent: IntentId, c: PlanContext): Template {
           w('shelters', 'plan', 0.8, 'lg'),
           w('route_map', 'plan', 0.75, 'lg'),
           w('checklist', 'plan', 0.78, 'md'),
-          w('transport', 'plan', 0.4, 'md'),
+          w('transport', 'plan', wheelchair ? 0.84 : 0.4, 'md'),
           w('my_location', 'plan', 0.55, 'md'),
           w('family', 'people', 0.76, 'lg'),
           w('contacts', 'people', 0.6, 'sm'),
@@ -104,7 +104,7 @@ function template(intent: IntentId, c: PlanContext): Template {
         ],
         widgets: [
           w('sos', 'help', 0.99, 'lg'),
-          w('do_this_now', 'help', 0.97, 'lg'),
+          w('do_this_now', 'now', 0.97, 'lg'),
           w('family', 'people', 0.82, 'lg'),
           w('neighbours', 'people', 0.78, 'lg'),
           w('route_map', 'go', 0.6, 'full'),
@@ -184,8 +184,8 @@ function capFor(c: PlanContext, mode: Mode): number {
   if (c.device === 'phone') cap = crisis ? 3 : 6
   else if (c.device === 'tablet') cap = crisis ? 4 : 12
   else cap = crisis ? (c.width < 1180 ? 5 : 6) : 20
-  if (c.profile === 'lowvision') cap = Math.min(cap, crisis ? 3 : 6)
-  if (c.profile === 'elderly') cap = Math.min(cap, crisis ? 3 : 8)
+  if (c.needs.lowVision) cap = Math.min(cap, crisis ? 3 : 6)
+  if (c.needs.elderly) cap = Math.min(cap, crisis ? 3 : 8)
   return cap
 }
 
@@ -209,19 +209,18 @@ export function buildPlan(
   }
   const pinned = c.prefs.pinned.filter((id) => !widgets.some((x) => x.id === id))
   if (pinned.length && t.urgency !== 'critical') {
-    pinned.forEach((id) => widgets.push(w(id, 'pinned', 0.86, 'md')))
+    pinned.forEach((id) => widgets.push(w(id, 'pinned', 0.86, REGISTRY[id].defaultSize)))
     notes.push('Your pinned widgets are added at the end.')
   }
 
-  // 2. Accessibility needs.
-  const wheelchair = c.prefs.needs.includes('wheelchair') || c.profile === 'motor'
-  const deaf = c.prefs.needs.includes('deaf') || c.profile === 'deaf'
+  // 2. Composable accessibility needs.
+  const { wheelchair, deaf, lowVision, elderly } = c.needs
   if (wheelchair && widgets.some((x) => x.id === 'shelters' || x.id === 'route_map')) {
     notes.push('Only step-free shelters and routes are shown because you use a wheelchair.')
   }
   if (deaf) notes.push('Call buttons are replaced with text, and alerts are visual.')
-  if (c.profile === 'lowvision') notes.push('Text is larger and fewer things are on screen for low vision.')
-  if (c.profile === 'elderly') notes.push('Instructions use simple words, one step at a time.')
+  if (lowVision) notes.push('Text is larger and fewer things are on screen for low vision.')
+  if (elderly) notes.push('Instructions use simple words, one step at a time.')
 
   // 3. Was the last layout for this intent helpful?
   const lastRating = [...c.prefs.ratings].reverse().find((r) => r.intent === effective)
@@ -242,7 +241,7 @@ export function buildPlan(
     )
     SAFETY.forEach((id) => widgets.some((x) => x.id === id) && keep.add(id))
     widgets = widgets.filter((x) => keep.has(x.id))
-    if (c.profile !== 'lowvision' && c.profile !== 'elderly') {
+    if (!lowVision && !elderly) {
       if (c.device === 'phone') notes.push(`Showing ${widgets.length} of ${total} because you're on a phone.`)
       else if (c.device === 'tablet') notes.push(`Showing ${widgets.length} of ${total} because you're on a tablet.`)
       else if (t.mode === 'crisis' && c.width < 1180) notes.push(`Showing ${widgets.length} of ${total} because the window is narrow.`)
@@ -251,8 +250,8 @@ export function buildPlan(
   }
 
   // 5. Big, simple layouts for low vision and elderly users.
-  if (c.profile === 'lowvision') widgets = widgets.map((x) => ({ ...x, size: 'full' as Size }))
-  if (c.profile === 'elderly') widgets = widgets.map((x) => ({ ...x, size: x.size === 'sm' || x.size === 'md' ? 'lg' : x.size }))
+  if (lowVision) widgets = widgets.map((x) => ({ ...x, size: 'full' as Size }))
+  if (elderly) widgets = widgets.map((x) => ({ ...x, size: x.size === 'sm' || x.size === 'md' ? 'lg' : x.size }))
 
   const steps = [...t.steps]
   if (widgets.some((x) => x.step === 'pinned')) steps.push({ id: 'pinned', label: 'Pinned by you' })
@@ -262,7 +261,7 @@ export function buildPlan(
   return {
     intent: effective,
     label: INTENT_LABEL[effective],
-    confidence: opts.confidence ?? 0.99,
+    confidence: opts.confidence ?? 1,
     urgency: t.urgency,
     mode: t.mode,
     density: t.mode === 'crisis' ? 'minimal' : widgets.length > 10 ? 'full' : 'focused',
@@ -275,7 +274,7 @@ export function buildPlan(
     source: opts.source,
     query: opts.query,
     guided: t.guided,
-    stepMode: t.mode === 'crisis' && (c.profile === 'elderly' || c.profile === 'lowvision'),
+    stepMode: t.mode === 'crisis' && (elderly || lowVision),
     device: c.device,
     createdAt: Date.now(),
   }

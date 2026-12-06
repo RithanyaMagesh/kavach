@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Siren,
   Sparkles,
+  Sun,
   ThumbsDown,
   ThumbsUp,
   Users,
@@ -28,7 +29,7 @@ import { CYCLONE, TOWN } from '../data/seed'
 import { SUGGESTIONS } from '../engine/intent'
 import type { IntentId, PlanSource, ProfileId } from '../engine/types'
 import { clock } from '../lib/senses'
-import { needsOf, useStore } from '../store'
+import { accessibilityNeedsOf, needsOf, useStore } from '../store'
 import { Badge, Button } from './ui'
 
 const VIEWS: { intent: IntentId; label: string; icon: ReactNode }[] = [
@@ -151,7 +152,7 @@ export function Sidebar() {
       </nav>
       <div className="space-y-1 border-t border-line px-5 py-4 text-xs text-muted">
         <p>
-          Viewing as <span className="font-medium text-ink">{PROFILES.find((p) => p.id === profile)?.label}</span>
+          Viewing as <span className="font-medium text-ink">{PROFILES.find((p) => p.id === profile)?.label ?? 'Custom'}</span>
         </p>
         {needs.length > 0 && <p>Saved needs: {needs.join(', ').replace('lowvision', 'low vision')}</p>}
         <p>Demo with simulated alerts and data.</p>
@@ -362,19 +363,35 @@ export function TopBar() {
   const setInspector = useStore((s) => s.setInspector)
   const inspectorOpen = useStore((s) => s.inspectorOpen)
   const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const contrast = useStore((s) => s.contrast)
+  const setContrast = useStore((s) => s.setContrast)
+  const mode = useStore((s) => s.plan.mode)
+  const needs = accessibilityNeedsOf(profile, prefs)
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg">
-      <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-xs text-muted sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
         <div className="flex min-w-0 items-center gap-2">
           <span className="lg:hidden">
             <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
           </span>
           <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
           <span className="truncate">
-            Alerts checked {clock(checkedAt)} · Works offline
+            Demo controls · Alerts checked {clock(checkedAt)} · Works offline
           </span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {mode === 'crisis' && (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-pressed={contrast === 'daylight'}
+              onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
+            >
+              <Sun size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setInspector(!inspectorOpen)} aria-pressed={inspectorOpen}>
             <Braces size={15} aria-hidden="true" />
             <span className="hidden sm:inline">Layout plan</span>
@@ -400,7 +417,7 @@ export function TopBar() {
         <CommandBar />
         <ProfilePicker />
       </div>
-      {profile === 'motor' && (
+      {needs.wheelchair && (
         <p className="px-4 pb-2 text-xs text-muted sm:px-6">
           Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS
         </p>
@@ -597,6 +614,10 @@ export function DeafOverlay() {
   const show = useStore((s) => s.deafOverlay)
   const close = useStore((s) => s.closeDeafOverlay)
   const plan = useStore((s) => s.plan)
+  const alertActive = useStore((s) => s.alert.active)
+  const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const deaf = accessibilityNeedsOf(profile, prefs).deaf
   const btn = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!show) return
@@ -607,7 +628,17 @@ export function DeafOverlay() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [show, close])
-  if (!show) return null
+  if (!show) {
+    if (alertActive && deaf) {
+      return (
+        <div
+          aria-hidden="true"
+          className="kavach-pulse pointer-events-none fixed inset-0 z-40 border-[6px] border-danger"
+        />
+      )
+    }
+    return null
+  }
   return (
     <div role="alertdialog" aria-modal="true" aria-labelledby="deaf-alert-title" className="fixed inset-0 z-50 flex items-center justify-center bg-[#a51d24] p-6 text-white">
       <div className="kavach-pulse max-w-2xl text-center">
@@ -633,12 +664,14 @@ export function StickySOS() {
   const sent = useStore((s) => s.sosSentAt)
   const send = useStore((s) => s.sendSOS)
   const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const needs = accessibilityNeedsOf(profile, prefs)
   const show = plan.mode === 'crisis' && !sent && (device === 'phone' || plan.stepMode)
   if (!show) return null
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface p-3 lg:left-[248px]">
       <Button variant="danger" size="xl" className="h-14 w-full" onClick={send}>
-        <Siren size={20} aria-hidden="true" /> {profile === 'deaf' ? 'Send text SOS' : profile === 'elderly' ? 'Press for help' : 'Send SOS'}
+        <Siren size={20} aria-hidden="true" /> {needs.deaf ? 'Send text SOS' : needs.elderly ? 'Press for help' : 'Send SOS'}
       </Button>
     </div>
   )

@@ -43,20 +43,21 @@ import {
 import type { FamilyStatus, Shelter } from '../data/seed'
 import type { Size, WidgetId } from '../engine/types'
 import { clock, speak } from '../lib/senses'
-import { needsOf, readyScoreOf, useStore } from '../store'
+import { accessibilityNeedsOf, needsOf, readyScoreOf, useStore } from '../store'
 import { Badge, Button, Meter } from './ui'
 
 function useNeeds() {
   const profile = useStore((s) => s.profile)
   const prefs = useStore((s) => s.prefs)
   const needs = needsOf(profile, prefs)
+  const a = accessibilityNeedsOf(profile, prefs)
   return {
     profile,
     needs,
-    deaf: needs.includes('deaf'),
-    wheelchair: needs.includes('wheelchair'),
-    lowvision: profile === 'lowvision',
-    elderly: profile === 'elderly',
+    deaf: a.deaf,
+    wheelchair: a.wheelchair,
+    lowvision: a.lowVision,
+    elderly: a.elderly,
   }
 }
 
@@ -558,6 +559,7 @@ function MedicalCard() {
     { id: 'wheelchair' as const, label: 'I use a wheelchair' },
     { id: 'deaf' as const, label: "I'm deaf or hard of hearing" },
     { id: 'lowvision' as const, label: 'I have low vision' },
+    { id: 'elderly' as const, label: 'I prefer simple, one-step instructions' },
   ]
   return (
     <div>
@@ -774,12 +776,71 @@ function Countdown({ to }: { to: number }) {
   )
 }
 
+function SynchronizedISLCuePanel({ shelterName }: { shelterName: string }) {
+  const [cueIndex, setCueIndex] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  const cues = useMemo(
+    () => [
+      { sign: 'ALERT', caption: `Cyclone warning: ${CYCLONE.name} (${CYCLONE.windKmh} km/h).` },
+      { sign: 'POWER OFF', caption: 'Switch off main electricity before leaving.' },
+      { sign: 'LEAVE NOW', caption: `Leave home before ${CYCLONE.leaveBy}.` },
+      { sign: 'SHELTER', caption: `Go to ${shelterName}. Sign interpreter on site.` },
+    ],
+    [shelterName],
+  )
+
+  useEffect(() => {
+    if (!playing) return
+    const t = setInterval(() => setCueIndex((i) => (i + 1) % cues.length), 3200)
+    return () => clearInterval(t)
+  }, [playing, cues.length])
+
+  const active = cues[cueIndex]
+  return (
+    <div className="lg:col-span-2">
+      <div className="max-w-md rounded-lg border border-line bg-subtle p-4">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+            <Video size={15} aria-hidden="true" /> Synchronized ISL &amp; Visual Cue
+          </span>
+          <Button size="sm" variant="ghost" onClick={() => setPlaying((p) => !p)}>
+            {playing ? 'Pause' : 'Play'}
+          </Button>
+        </div>
+        <div className="mt-3 flex items-center gap-3 rounded-md border border-line bg-surface p-3">
+          <span className="flex h-12 min-w-20 shrink-0 items-center justify-center rounded-md bg-danger-soft px-2 font-mono text-xs font-semibold text-danger-text">
+            {active.sign}
+          </span>
+          <p className="text-sm font-medium" aria-live="polite">
+            {active.caption}
+          </p>
+        </div>
+        <div className="mt-2.5 flex items-center gap-1.5">
+          {cues.map((c, idx) => (
+            <button
+              key={c.sign}
+              type="button"
+              aria-label={`Cue ${idx + 1}: ${c.sign}`}
+              onClick={() => {
+                setPlaying(false)
+                setCueIndex(idx)
+              }}
+              className={`h-2 flex-1 rounded-full transition-colors ${idx === cueIndex ? 'bg-primary' : 'bg-line-strong'}`}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function CrisisAlert() {
   const { deaf, lowvision, elderly } = useNeeds()
   const alert = useStore((s) => s.alert)
   const plan = useStore((s) => s.plan)
   const [fallback] = useState(() => Date.now() + 40 * 60_000)
   const landfall = alert.active ? alert.landfallAt : fallback
+  const shelterName = plan.sub.match(/Go to ([^,]+)/)?.[1] ?? 'the shelter'
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
       <div>
@@ -800,18 +861,7 @@ function CrisisAlert() {
         <p className="mb-2 text-sm text-muted">Landfall in</p>
         <Countdown to={landfall} />
       </div>
-      {deaf && (
-        <div className="lg:col-span-2">
-          <div className="flex aspect-video max-h-56 w-full max-w-md flex-col items-center justify-center gap-2 rounded-lg border border-line bg-subtle text-center">
-            <Video size={28} className="text-muted" aria-hidden="true" />
-            <p className="text-sm font-medium">Sign-language warning video</p>
-            <p className="px-6 text-xs text-muted">Slot for the official Indian Sign Language bulletin (demo placeholder).</p>
-          </div>
-          <p className="mt-2 max-w-md rounded-md bg-surface px-3 py-2 font-mono text-sm" aria-live="polite">
-            Captions: Cyclone warning. Leave now. Go to {plan.sub.match(/Go to ([^,]+)/)?.[1] ?? 'the shelter'}.
-          </p>
-        </div>
-      )}
+      {deaf && <SynchronizedISLCuePanel shelterName={shelterName} />}
     </div>
   )
 }

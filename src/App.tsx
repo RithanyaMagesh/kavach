@@ -3,23 +3,30 @@ import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { Dashboard } from './components/Dashboard'
 import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
-import { useStore } from './store'
-
-const FONT_SCALE: Record<string, string> = { lowvision: '20px', elderly: '18px' }
+import { accessibilityNeedsOf, useStore } from './store'
 
 export default function App() {
   const mode = useStore((s) => s.plan.mode)
   const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const contrast = useStore((s) => s.contrast)
   const headline = useStore((s) => s.plan.headline)
+  const announcement = useStore((s) => s.announcement)
   const setWidth = useStore((s) => s.setWidth)
+  const needs = accessibilityNeedsOf(profile, prefs)
 
   useEffect(() => {
     const root = document.documentElement
     root.dataset.mode = mode
     root.dataset.profile = profile
-    root.style.fontSize = FONT_SCALE[profile] ?? ''
+    root.dataset.contrast = contrast
+    root.dataset.lowvision = String(needs.lowVision)
+    root.dataset.wheelchair = String(needs.wheelchair)
+    root.dataset.deaf = String(needs.deaf)
+    root.dataset.elderly = String(needs.elderly)
+    root.style.fontSize = needs.lowVision ? '20px' : needs.elderly ? '18px' : ''
     document.title = mode === 'crisis' ? `${headline} · Kavach` : 'Kavach'
-  }, [mode, profile, headline])
+  }, [mode, profile, contrast, needs.lowVision, needs.wheelchair, needs.deaf, needs.elderly, headline])
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>
@@ -58,6 +65,9 @@ export default function App() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
         Skip to content
       </a>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
       <div id="app-root" className="min-h-dvh bg-bg text-ink">
         <Sidebar />
         <div className="lg:pl-[248px]">
@@ -75,7 +85,7 @@ export default function App() {
         <Inspector />
         <StickySOS />
         <DeafOverlay />
-        <Toaster theme={mode === 'crisis' ? 'dark' : 'light'} position="bottom-right" closeButton toastOptions={{ style: { borderRadius: 10 } }} />
+        <Toaster theme={mode === 'crisis' && contrast !== 'daylight' ? 'dark' : 'light'} position="bottom-right" closeButton toastOptions={{ style: { borderRadius: 10 } }} />
       </div>
     </MotionConfig>
   )

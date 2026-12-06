@@ -4,7 +4,20 @@ import { CHECKLIST, CHECKLIST_DEFAULT, CYCLONE, DO_THIS_NOW, FAMILY, matchingShe
 import { aiEnabled, refineWithAI } from './engine/aiPlanner'
 import { detectIntent, INTENT_LABEL } from './engine/intent'
 import { buildPlan } from './engine/planner'
-import type { DeviceClass, IntentId, LayoutPlan, Need, PlanContext, PlanSource, Prefs, ProfileId, WidgetId } from './engine/types'
+import type {
+  AccessibilityNeeds,
+  ContrastMode,
+  DeviceClass,
+  IntentId,
+  InteractionEvent,
+  LayoutPlan,
+  Need,
+  PlanContext,
+  PlanSource,
+  Prefs,
+  ProfileId,
+  WidgetId,
+} from './engine/types'
 import { prefersReducedMotion, siren, speak, vibrate } from './lib/senses'
 
 export interface HistoryItem {
@@ -25,6 +38,8 @@ interface AlertState {
 interface Store {
   plan: LayoutPlan
   profile: ProfileId
+  contrast: ContrastMode
+  blueprintEnabled: boolean
   prefs: Prefs
   checklist: Record<string, boolean>
   alert: AlertState
@@ -39,12 +54,13 @@ interface Store {
   selectedShelter: string
   walkedM: number
   walking: boolean
-  interactions: { key: string; at: number }[]
+  interactions: InteractionEvent[]
   inferred: { intent: IntentId; title: string; body: string; action: string } | null
   inferredCooldown: number
   deafOverlay: boolean
   aiStatus: 'off' | 'idle' | 'thinking'
   checkedAt: number
+  announcement: string
 
   runQuery: (q: string) => void
   navigate: (intent: IntentId, source?: PlanSource) => void
@@ -52,13 +68,15 @@ interface Store {
   fireAlert: () => void
   endAlert: () => void
   setProfile: (p: ProfileId) => void
+  setContrast: (c: ContrastMode) => void
+  setBlueprintEnabled: (on: boolean) => void
   setWidth: (w: number) => void
   toggleCheck: (id: string) => void
   pin: (id: WidgetId) => void
   hide: (id: WidgetId) => void
   rate: (helpful: boolean) => void
   toggleNeed: (n: Need) => void
-  record: (key: string) => void
+  record: (key: string, detail?: string) => void
   acceptInferred: () => void
   dismissInferred: () => void
   sendSOS: () => void
@@ -78,6 +96,8 @@ const STORAGE_KEY = 'kavach:v1'
 
 interface Saved {
   profile: ProfileId
+  contrast: ContrastMode
+  blueprintEnabled: boolean
   prefs: Prefs
   checklist: Record<string, boolean>
 }
@@ -120,18 +140,31 @@ export function needsOf(profile: ProfileId, prefs: Prefs): Need[] {
   if (profile === 'motor') set.add('wheelchair')
   if (profile === 'deaf') set.add('deaf')
   if (profile === 'lowvision') set.add('lowvision')
+  if (profile === 'elderly') set.add('elderly')
   return [...set]
+}
+
+export function accessibilityNeedsOf(profile: ProfileId, prefs: Prefs): AccessibilityNeeds {
+  const list = needsOf(profile, prefs)
+  return {
+    deaf: list.includes('deaf'),
+    lowVision: list.includes('lowvision'),
+    wheelchair: list.includes('wheelchair'),
+    elderly: list.includes('elderly'),
+  }
 }
 
 function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt'>): PlanContext {
   const r = readyScoreOf(s.checklist)
-  const needs = needsOf(s.profile, s.prefs)
-  const rec = recommendedShelter(needs)
+  const needList = needsOf(s.profile, s.prefs)
+  const needs = accessibilityNeedsOf(s.profile, s.prefs)
+  const rec = recommendedShelter(needList)
   return {
     device: s.device,
     width: s.width,
     profile: s.profile,
-    prefs: { ...s.prefs, needs },
+    needs,
+    prefs: { ...s.prefs, needs: needList },
     alertActive: s.alert.active,
     readyScore: r.score,
     checklistDone: r.done,
@@ -139,7 +172,7 @@ function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'al
     familySafe: FAMILY.filter((f) => f.status === 'safe').length,
     familyTotal: FAMILY.length,
     sosSent: s.sosSentAt !== null,
-    matchingShelters: matchingShelters(needs).length,
+    matchingShelters: matchingShelters(needList).length,
     recommendedShelter: rec.short,
     recommendedDistance: rec.distanceM,
   }
@@ -149,6 +182,8 @@ const saved = load()
 const initialWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
 const initialPrefs: Prefs = { pinned: [], hidden: {}, ratings: [], needs: [], ...saved.prefs }
 const initialProfile: ProfileId = saved.profile ?? 'default'
+const initialContrast: ContrastMode = saved.contrast ?? 'auto'
+const initialBlueprintEnabled = saved.blueprintEnabled ?? true
 const initialChecklist = { ...CHECKLIST_DEFAULT, ...saved.checklist }
 const initialAlert: AlertState = { active: false, issuedAt: 0, landfallAt: 0 }
 
@@ -169,18 +204,25 @@ const initialPlan = buildPlan(
 export const useStore = create<Store>((set, get) => {
   const persist = () => {
     const s = get()
-    save({ profile: s.profile, prefs: s.prefs, checklist: s.checklist })
+    save({
+      profile: s.profile,
+      contrast: s.contrast,
+      blueprintEnabled: s.blueprintEnabled,
+      prefs: s.prefs,
+      checklist: s.checklist,
+    })
   }
 
   const apply = (plan: LayoutPlan, opts: { blueprint?: boolean; keepStep?: boolean } = {}) => {
     const s = get()
-    const blueprint = opts.blueprint && plan.urgency !== 'critical' && !prefersReducedMotion()
+    const blueprint = opts.blueprint && s.blueprintEnabled && plan.urgency !== 'critical' && !prefersReducedMotion()
     const sameIntent = s.plan.intent === plan.intent
     set({
       plan,
       currentStep: opts.keepStep && sameIntent ? Math.min(s.currentStep, Math.max(plan.steps.length - 1, 0)) : 0,
       doneItems: opts.keepStep && sameIntent ? s.doneItems : [],
       blueprintAt: blueprint ? Date.now() : s.blueprintAt,
+      announcement: `${plan.label}: ${plan.headline}. ${plan.sub}`,
       history: [
         { at: Date.now(), intent: plan.intent, label: plan.label, source: plan.source, query: plan.query, widgets: plan.widgets.length },
         ...s.history,
@@ -194,11 +236,12 @@ export const useStore = create<Store>((set, get) => {
 
   const announceCrisis = () => {
     const s = get()
-    const steps = DO_THIS_NOW.cyclone_evacuation.map((x, i) => `${i + 1}. ${s.profile === 'elderly' ? x.simple : x.text}.`).join(' ')
-    if (s.profile === 'deaf') {
+    const needs = accessibilityNeedsOf(s.profile, s.prefs)
+    const steps = DO_THIS_NOW.cyclone_evacuation.map((x, i) => `${i + 1}. ${needs.elderly ? x.simple : x.text}.`).join(' ')
+    if (needs.deaf) {
       set({ deafOverlay: true })
       vibrate([500, 250, 500, 250, 500])
-    } else if (s.profile === 'lowvision' || s.profile === 'elderly') {
+    } else if (needs.lowVision || needs.elderly) {
       speak(`Cyclone warning. ${s.plan.headline}. ${s.plan.sub} ${steps}`)
     } else {
       siren()
@@ -208,6 +251,8 @@ export const useStore = create<Store>((set, get) => {
   return {
     plan: initialPlan,
     profile: initialProfile,
+    contrast: initialContrast,
+    blueprintEnabled: initialBlueprintEnabled,
     prefs: initialPrefs,
     checklist: initialChecklist,
     alert: initialAlert,
@@ -228,6 +273,7 @@ export const useStore = create<Store>((set, get) => {
     deafOverlay: false,
     aiStatus: aiEnabled ? 'idle' : 'off',
     checkedAt: Date.now(),
+    announcement: '',
 
     runQuery: (q) => {
       const text = q.trim()
@@ -242,8 +288,9 @@ export const useStore = create<Store>((set, get) => {
       const plan = build(r.intent, 'rules', { confidence: r.confidence, query: text })
       apply(plan, { blueprint: true })
       set({ inferred: null })
-      if (plan.urgency === 'critical' && get().profile === 'deaf') vibrate([300, 150, 300])
-      if (plan.urgency === 'critical' && get().profile === 'lowvision') speak(`${plan.headline}. ${plan.sub}`)
+      const needs = accessibilityNeedsOf(get().profile, get().prefs)
+      if (plan.urgency === 'critical' && needs.deaf) vibrate([300, 150, 300])
+      if (plan.urgency === 'critical' && needs.lowVision) speak(`${plan.headline}. ${plan.sub}`)
       if (aiEnabled) {
         set({ aiStatus: 'thinking' })
         refineWithAI(plan, text, contextOf(get())).then((ai) => {
@@ -285,7 +332,17 @@ export const useStore = create<Store>((set, get) => {
       persist()
       get().replan('profile')
       const s = get()
-      if (s.alert.active && (s.plan.mode === 'crisis')) announceCrisis()
+      if (s.alert.active && s.plan.mode === 'crisis') announceCrisis()
+    },
+
+    setContrast: (contrast) => {
+      set({ contrast })
+      persist()
+    },
+
+    setBlueprintEnabled: (blueprintEnabled) => {
+      set({ blueprintEnabled })
+      persist()
     },
 
     setWidth: (w) => {
@@ -349,15 +406,20 @@ export const useStore = create<Store>((set, get) => {
     toggleNeed: (n) => {
       const s = get()
       const needs = s.prefs.needs.includes(n) ? s.prefs.needs.filter((x) => x !== n) : [...s.prefs.needs, n]
-      set({ prefs: { ...s.prefs, needs }, selectedShelter: recommendedShelter(needsOf(s.profile, { ...s.prefs, needs })).id })
+      const nextProfile: ProfileId = needs.length > 1 ? 'custom' : s.profile
+      set({
+        profile: nextProfile,
+        prefs: { ...s.prefs, needs },
+        selectedShelter: recommendedShelter(needsOf(nextProfile, { ...s.prefs, needs })).id,
+      })
       persist()
       get().replan('feedback')
     },
 
-    record: (key) => {
+    record: (key, detail) => {
       const now = Date.now()
       const s = get()
-      const interactions = [...s.interactions.filter((x) => now - x.at < 60_000), { key, at: now }]
+      const interactions = [...s.interactions.filter((x) => now - x.at < 60_000), { key, at: now, detail }]
       set({ interactions })
       if (s.inferred || now < s.inferredCooldown || s.plan.mode === 'crisis') return
       const count = (keys: string[]) => interactions.filter((x) => keys.includes(x.key)).length
@@ -392,7 +454,7 @@ export const useStore = create<Store>((set, get) => {
     dismissInferred: () => set({ inferred: null, interactions: [], inferredCooldown: Date.now() + 120_000 }),
 
     sendSOS: () => {
-      set({ sosSentAt: Date.now() })
+      set({ sosSentAt: Date.now(), announcement: 'SOS sent with your location to ward volunteer Priya and the control room.' })
       vibrate([200])
       toast.success('SOS sent with your location (simulated)', { description: 'Ward volunteer Priya and the control room were notified.' })
       const s = get()
@@ -400,7 +462,7 @@ export const useStore = create<Store>((set, get) => {
     },
 
     cancelSOS: () => {
-      set({ sosSentAt: null })
+      set({ sosSentAt: null, announcement: 'SOS cancelled.' })
       toast('SOS cancelled')
       if (get().plan.intent === 'emergency_help') get().replan('rules')
     },
@@ -432,7 +494,7 @@ export const useStore = create<Store>((set, get) => {
 
     selectShelter: (id) => {
       set({ selectedShelter: id, walkedM: 0, walking: false })
-      get().record('route')
+      get().record('route', id)
     },
 
     startWalking: () => set({ walking: true, walkedM: 0 }),

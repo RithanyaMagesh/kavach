@@ -108,7 +108,7 @@ function WidgetCard({ w, className }: { w: PlanWidget; className: string }) {
   const hide = useStore((s) => s.hide)
   const meta = REGISTRY[w.id]
   const danger = w.id === 'crisis_alert'
-  const canHide = !(meta.safety && mode === 'crisis')
+  const canHide = !(meta.safetyFlag && mode === 'crisis')
   return (
     <motion.section
       layoutId={w.id}

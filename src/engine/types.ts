@@ -1,9 +1,17 @@
 export type Urgency = 'low' | 'elevated' | 'high' | 'critical'
 export type Mode = 'calm' | 'crisis'
+export type ContrastMode = 'auto' | 'daylight'
 export type Size = 'sm' | 'md' | 'lg' | 'xl' | 'full'
 export type DeviceClass = 'phone' | 'tablet' | 'desktop'
-export type ProfileId = 'default' | 'deaf' | 'lowvision' | 'motor' | 'elderly'
-export type Need = 'wheelchair' | 'deaf' | 'lowvision'
+export type ProfileId = 'default' | 'deaf' | 'lowvision' | 'motor' | 'elderly' | 'custom'
+export type Need = 'wheelchair' | 'deaf' | 'lowvision' | 'elderly'
+
+export interface AccessibilityNeeds {
+  deaf: boolean
+  lowVision: boolean
+  wheelchair: boolean
+  elderly: boolean
+}
 
 export type WidgetId =
   | 'ready_score'
@@ -79,10 +87,25 @@ export interface Prefs {
   needs: Need[]
 }
 
+export interface IntentMatch {
+  intent: IntentId
+  confidence: number
+  matched: string[]
+  understood: boolean
+  score: number
+}
+
+export interface InteractionEvent {
+  key: string
+  at: number
+  detail?: string
+}
+
 export interface PlanContext {
   device: DeviceClass
   width: number
   profile: ProfileId
+  needs: AccessibilityNeeds
   prefs: Prefs
   alertActive: boolean
   readyScore: number
