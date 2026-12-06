@@ -62,7 +62,7 @@ export function Landing() {
                 onClick={() => setEntryStage('questionnaire')}
                 className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
               >
-                Start the 4-question setup -&gt;
+                Set up the app -&gt;
               </button>
             </div>
           </div>
