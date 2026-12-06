@@ -207,7 +207,7 @@ export function Questionnaire() {
       setDirection(next > step ? 1 : -1)
       setStep(next)
     },
-    [step],
+    [step, setStep],
   )
 
   const choose = useCallback(
