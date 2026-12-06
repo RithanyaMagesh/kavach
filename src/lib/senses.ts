@@ -54,6 +54,11 @@ export function unlockAudio() {
   }
 }
 
+export function unlockSenses() {
+  unlockAudio()
+  vibrate([15])
+}
+
 export function siren(seconds = 1.6) {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext

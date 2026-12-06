@@ -334,6 +334,7 @@ export function TopBar() {
   const contrast = useStore((s) => s.contrast)
   const setContrast = useStore((s) => s.setContrast)
   const demoBarOpen = useStore((s) => s.demoBarOpen)
+  const resetToLanding = useStore((s) => s.resetToLanding)
   const connectionStatus = useStore((s) => s.connectionStatus)
   const mode = useStore((s) => s.plan.mode)
   const needs = accessibilityNeedsOf(profile, prefs)
@@ -370,6 +371,9 @@ export function TopBar() {
                 <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
               </Button>
             )}
+            <Button size="sm" variant="ghost" onClick={resetToLanding}>
+              Reset to Landing
+            </Button>
             {alert.active ? (
               <Button size="sm" onClick={endAlert}>
                 End alert (demo)
@@ -403,7 +407,7 @@ export function PlanHeader() {
   return (
     <div className="min-w-0">
       {plan.query && <p className="mb-1 text-sm text-muted">You said: “{plan.query}”</p>}
-      <h1 className={`font-semibold tracking-tight ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>{plan.headline}</h1>
+      <h1 id="dashboard-heading" tabIndex={-1} className={`font-semibold tracking-tight outline-none ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>{plan.headline}</h1>
       <p className={`mt-2 max-w-2xl ${crisis ? 'text-lg' : 'text-base'} text-muted`}>{plan.sub}</p>
     </div>
   )

@@ -2,6 +2,8 @@ import { MotionConfig } from 'motion/react'
 import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { Dashboard } from './components/Dashboard'
+import { Landing } from './components/Landing'
+import { Onboarding } from './components/Onboarding'
 import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
 import { hasBackend } from './lib/api'
 import { unlockAudio } from './lib/senses'
@@ -9,6 +11,7 @@ import { connectStream } from './lib/stream'
 import { accessibilityNeedsOf, useStore } from './store'
 
 export default function App() {
+  const entryStage = useStore((s) => s.entryStage)
   const mode = useStore((s) => s.plan.mode)
   const profile = useStore((s) => s.profile)
   const prefs = useStore((s) => s.prefs)
@@ -20,16 +23,16 @@ export default function App() {
 
   useEffect(() => {
     const root = document.documentElement
-    root.dataset.mode = mode
+    root.dataset.mode = entryStage === 'app' ? mode : 'calm'
     root.dataset.profile = profile
     root.dataset.contrast = contrast
     root.dataset.lowvision = String(needs.lowVision)
     root.dataset.wheelchair = String(needs.wheelchair)
     root.dataset.deaf = String(needs.deaf)
     root.dataset.elderly = String(needs.elderly)
-    root.style.fontSize = needs.lowVision ? '20px' : needs.elderly ? '18px' : ''
-    document.title = mode === 'crisis' ? `${headline} · Kavach` : 'Kavach'
-  }, [mode, profile, contrast, needs.lowVision, needs.wheelchair, needs.deaf, needs.elderly, headline])
+    root.style.fontSize = entryStage === 'app' && needs.lowVision ? '20px' : entryStage === 'app' && needs.elderly ? '18px' : ''
+    document.title = entryStage === 'app' && mode === 'crisis' ? `${headline} · Kavach` : 'Kavach'
+  }, [entryStage, mode, profile, contrast, needs.lowVision, needs.wheelchair, needs.deaf, needs.elderly, headline])
 
   useEffect(() => {
     if (!hasBackend) return
@@ -73,6 +76,7 @@ export default function App() {
       const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
       const s = useStore.getState()
+      if (s.entryStage !== 'app') return
       if (e.key === 'D' && e.shiftKey) {
         e.preventDefault()
         s.toggleDemoBar()
@@ -97,25 +101,31 @@ export default function App() {
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
-      <div id="app-root" className="min-h-dvh bg-bg text-ink">
-        <Sidebar />
-        <div className="lg:pl-[248px]">
-          <TopBar />
-          <MobileNav />
-          <main id="main" className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-28 sm:px-6">
-            <PlanHeader />
-            <InferredCard />
-            <Dashboard />
-            <footer className="border-t border-line pt-4 text-xs text-muted">
-              Kavach is a hackathon prototype. Alerts, shelters, people and messages are simulated. In a real emergency, call 112.
-            </footer>
-          </main>
+      {entryStage === 'landing' ? (
+        <Landing />
+      ) : entryStage === 'onboarding' ? (
+        <Onboarding />
+      ) : (
+        <div id="app-root" className="min-h-dvh bg-bg text-ink">
+          <Sidebar />
+          <div className="lg:pl-[248px]">
+            <TopBar />
+            <MobileNav />
+            <main id="main" className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-28 sm:px-6">
+              <PlanHeader />
+              <InferredCard />
+              <Dashboard />
+              <footer className="border-t border-line pt-4 text-xs text-muted">
+                Kavach is a hackathon prototype. Alerts, shelters, people and messages are simulated. In a real emergency, call 112.
+              </footer>
+            </main>
+          </div>
+          <Inspector />
+          <StickySOS />
+          <DeafOverlay />
         </div>
-        <Inspector />
-        <StickySOS />
-        <DeafOverlay />
-        <Toaster theme={mode === 'crisis' && contrast !== 'daylight' ? 'dark' : 'light'} position="bottom-right" closeButton toastOptions={{ style: { borderRadius: 10 } }} />
-      </div>
+      )}
+      <Toaster theme={entryStage === 'app' && mode === 'crisis' && contrast !== 'daylight' ? 'dark' : 'light'} position="bottom-right" closeButton toastOptions={{ style: { borderRadius: 10 } }} />
     </MotionConfig>
   )
 }

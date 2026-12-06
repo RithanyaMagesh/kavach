@@ -26,7 +26,7 @@ export function connectStream(onEvent: StreamHandler, onStatus: (status: Connect
     handle('connected')(e as MessageEvent)
   })
 
-  for (const ev of ['alert.issued', 'alert.ended', 'sos.created', 'sos.updated', 'shelter.updated', 'state.reset', 'sync.required']) {
+  for (const ev of ['alert.issued', 'alert.created', 'alert.ended', 'sos.created', 'sos.updated', 'shelter.updated', 'state.reset', 'sync.required']) {
     es.addEventListener(ev, handle(ev))
   }
 

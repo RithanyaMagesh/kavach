@@ -23,7 +23,9 @@ import type {
 } from './engine/types'
 import { cancelSosRemote, checkinShelterRemote, fetchState, flushSosQueue, hasBackend, submitSos } from './lib/api'
 import type { RemoteShelter } from './lib/api'
-import { prefersReducedMotion, siren, speak, vibrate } from './lib/senses'
+import { prefersReducedMotion, siren, speak, unlockSenses, vibrate } from './lib/senses'
+
+export type EntryStage = 'landing' | 'onboarding' | 'app'
 
 export interface HistoryItem {
   at: number
@@ -41,6 +43,8 @@ interface AlertState {
 }
 
 interface Store {
+  entryStage: EntryStage
+  hasOnboarded: boolean
   plan: LayoutPlan
   profile: ProfileId
   contrast: ContrastMode
@@ -105,11 +109,16 @@ interface Store {
   setConnectionStatus: (status: ConnectionStatus) => void
   syncFromServer: () => Promise<void>
   applyServerEvent: (event: string, data: unknown) => void
+  setEntryStage: (stage: EntryStage) => void
+  completeOnboarding: (needs: Need[], armSenses: boolean) => void
+  skipToApp: () => void
+  resetToLanding: () => void
 }
 
 const STORAGE_KEY = 'kavach:v1'
 
 interface Saved {
+  hasOnboarded: boolean
   profile: ProfileId
   contrast: ContrastMode
   blueprintEnabled: boolean
@@ -195,6 +204,9 @@ function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'al
 
 const saved = load()
 const initialWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
+const skipParam = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('skip') === '1'
+const initialHasOnboarded = Boolean(saved.hasOnboarded)
+const initialEntryStage: EntryStage = skipParam || initialHasOnboarded ? 'app' : 'landing'
 const initialPrefs: Prefs = { pinned: [], hidden: {}, ratings: [], needs: [], ...saved.prefs }
 const initialProfile: ProfileId = saved.profile ?? 'default'
 const initialContrast: ContrastMode = saved.contrast ?? 'auto'
@@ -220,6 +232,7 @@ export const useStore = create<Store>((set, get) => {
   const persist = () => {
     const s = get()
     save({
+      hasOnboarded: s.hasOnboarded,
       profile: s.profile,
       contrast: s.contrast,
       blueprintEnabled: s.blueprintEnabled,
@@ -264,6 +277,8 @@ export const useStore = create<Store>((set, get) => {
   }
 
   return {
+    entryStage: initialEntryStage,
+    hasOnboarded: initialHasOnboarded,
     plan: initialPlan,
     profile: initialProfile,
     contrast: initialContrast,
@@ -336,7 +351,15 @@ export const useStore = create<Store>((set, get) => {
 
     fireAlert: () => {
       const now = Date.now()
-      set({ alert: { active: true, issuedAt: now, landfallAt: now + 40 * 60 * 1000 }, sosSentAt: null, walkedM: 0, walking: false, inferred: null, checkedAt: now })
+      set({
+        entryStage: 'app',
+        alert: { active: true, issuedAt: now, landfallAt: now + 40 * 60 * 1000 },
+        sosSentAt: null,
+        walkedM: 0,
+        walking: false,
+        inferred: null,
+        checkedAt: now,
+      })
       apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
       announceCrisis()
     },
@@ -612,6 +635,7 @@ export const useStore = create<Store>((set, get) => {
         : { active: false, issuedAt: 0, landfallAt: 0 }
       set({ serverOffset: offset, liveShelters, alert: alertState, checkedAt: Date.now() })
       if (!prevActive && alertState.active) {
+        set({ entryStage: 'app' })
         apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
         announceCrisis()
       } else if (prevActive && !alertState.active) {
@@ -627,10 +651,11 @@ export const useStore = create<Store>((set, get) => {
         const d = data as { serverNow?: number } | null
         if (d?.serverNow) set({ serverOffset: d.serverNow - Date.now() })
         get().syncFromServer()
-      } else if (event === 'alert.issued') {
+      } else if (event === 'alert.issued' || event === 'alert.created') {
         const d = data as { alert?: ServerAlert; serverNow?: number } | null
         if (!d?.alert) return
         set({
+          entryStage: 'app',
           serverOffset: d.serverNow ? d.serverNow - Date.now() : get().serverOffset,
           alert: { active: true, issuedAt: d.alert.issuedAt, landfallAt: d.alert.landfallAt },
           sosSentAt: null,
@@ -663,6 +688,48 @@ export const useStore = create<Store>((set, get) => {
       } else if (event === 'state.reset' || event === 'sync.required') {
         get().syncFromServer()
       }
+    },
+
+    setEntryStage: (entryStage) => set({ entryStage }),
+
+    completeOnboarding: (selectedNeeds, armSenses) => {
+      if (armSenses) unlockSenses()
+      const s = get()
+      const profile: ProfileId =
+        selectedNeeds.length === 0
+          ? 'default'
+          : selectedNeeds.length > 1
+            ? 'custom'
+            : selectedNeeds[0] === 'wheelchair'
+              ? 'motor'
+              : selectedNeeds[0]
+      const prefs = { ...s.prefs, needs: selectedNeeds }
+      set({
+        hasOnboarded: true,
+        entryStage: 'app',
+        profile,
+        prefs,
+        selectedShelter: recommendedShelter(needsOf(profile, prefs)).id,
+      })
+      persist()
+      apply(build(s.alert.active ? 'cyclone_evacuation' : 'home', 'profile'), { blueprint: false })
+      requestAnimationFrame(() => {
+        document.getElementById('dashboard-heading')?.focus()
+      })
+    },
+
+    skipToApp: () => {
+      unlockSenses()
+      set({ hasOnboarded: true, entryStage: 'app' })
+      persist()
+      requestAnimationFrame(() => {
+        document.getElementById('dashboard-heading')?.focus()
+      })
+    },
+
+    resetToLanding: () => {
+      set({ entryStage: 'landing', hasOnboarded: false })
+      persist()
     },
   }
 })
