@@ -98,8 +98,10 @@ export function Landing() {
             </p>
           </div>
 
-          <div className="border-l-[1.5px] border-[#D6D1C4] pl-6 md:border-l-0 md:pl-0">
-            <div id="accessibility" className="grid items-center gap-8 md:grid-cols-2">
+          <div className="relative pl-7 md:pl-0">
+            <div className="absolute top-2 bottom-2 left-0 w-[3px] bg-[#1F4D3A]/75 md:hidden" aria-hidden="true" />
+            <div id="accessibility" className="relative grid items-center gap-8 md:grid-cols-2">
+              <span className="absolute top-2 -left-[32.5px] size-3 rounded-full bg-[#1F4D3A] ring-4 ring-[#FAF9F6] md:hidden" aria-hidden="true" />
               <div>
                 <h3 className="text-xl font-semibold tracking-tight text-[#1A1A1A]">1. Sound becomes sight and touch</h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-[#5C5852]">
@@ -117,7 +119,8 @@ export function Landing() {
 
             <StepConnector variant="right-to-left" />
 
-            <div className="mt-12 grid items-center gap-8 md:mt-0 md:grid-cols-2">
+            <div className="relative mt-12 grid items-center gap-8 md:mt-0 md:grid-cols-2">
+              <span className="absolute top-2 -left-[32.5px] size-3 rounded-full bg-[#1F4D3A] ring-4 ring-[#FAF9F6] md:hidden" aria-hidden="true" />
               <div className="order-2 md:order-1">
                 <CharacterStage
                   src="/art/beat-blind.png"
@@ -135,7 +138,8 @@ export function Landing() {
 
             <StepConnector variant="left-to-right" />
 
-            <div className="mt-12 grid items-center gap-8 md:mt-0 md:grid-cols-2">
+            <div className="relative mt-12 grid items-center gap-8 md:mt-0 md:grid-cols-2">
+              <span className="absolute top-2 -left-[32.5px] size-3 rounded-full bg-[#1F4D3A] ring-4 ring-[#FAF9F6] md:hidden" aria-hidden="true" />
               <div>
                 <h3 className="text-xl font-semibold tracking-tight text-[#1A1A1A]">3. Routes filter to step-free access</h3>
                 <p className="mt-2.5 text-sm leading-relaxed text-[#5C5852]">
