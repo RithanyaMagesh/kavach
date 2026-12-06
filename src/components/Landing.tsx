@@ -1,4 +1,7 @@
+import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react'
+import { useRef } from 'react'
 import { useStore } from '../store'
+import { AnimatedVignette } from './AnimatedVignette'
 
 function SirenSlashVignette() {
   return (
@@ -47,8 +50,6 @@ function SightTouchArt() {
       <rect x="65" y="24" width="50" height="84" rx="2" stroke="#B91C1C" strokeWidth="1.75" />
       <path d="M73 42H107M73 52H99" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
       <rect x="73" y="84" width="34" height="14" rx="2" fill="#B91C1C" />
-      <path d="M40 50C33 62 33 78 40 90" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M140 50C147 62 147 78 140 90" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   )
 }
@@ -56,8 +57,6 @@ function SightTouchArt() {
 function MorphGridArt() {
   return (
     <svg viewBox="0 0 180 140" className="h-32 w-44 shrink-0" fill="none" aria-hidden="true">
-      <rect x="16" y="28" width="48" height="84" rx="3" stroke="#5C5852" strokeWidth="1.5" strokeDasharray="3 3" />
-      <path d="M24 44H56M24 56H56M24 68H56M24 80H56M24 92H56" stroke="#5C5852" strokeWidth="1.5" strokeLinecap="round" />
       <path d="M74 70H98M92 64L98 70L92 76" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       <rect x="108" y="24" width="56" height="92" rx="4" fill="#1F4D3A" fillOpacity="0.08" stroke="#1A1A1A" strokeWidth="1.5" />
       <rect x="116" y="34" width="40" height="18" rx="2" stroke="#1F4D3A" strokeWidth="1.5" />
@@ -67,9 +66,26 @@ function MorphGridArt() {
   )
 }
 
+function BeatAnchor({ reduced }: { reduced: boolean }) {
+  return (
+    <motion.span
+      aria-hidden="true"
+      initial={reduced ? { scale: 1 } : { scale: 0 }}
+      whileInView={{ scale: 1 }}
+      viewport={{ once: true, amount: 0.5 }}
+      transition={{ duration: reduced ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+      className="hidden size-3 rounded-full border-2 border-[#FAF9F6] bg-[#1F4D3A] md:block"
+    />
+  )
+}
+
 export function Landing() {
   const setEntryStage = useStore((s) => s.setEntryStage)
   const skipToApp = useStore((s) => s.skipToApp)
+  const reduced = Boolean(useReducedMotion())
+  const storyRef = useRef<HTMLDivElement>(null)
+  const { scrollYProgress } = useScroll({ target: storyRef, offset: ['start 70%', 'end 80%'] })
+  const smoothProgress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 })
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
@@ -116,7 +132,7 @@ export function Landing() {
         <section className="relative mx-auto max-w-6xl px-6 pt-12 pb-16 md:pt-16 md:pb-20">
           <div className="flex items-center justify-center gap-8 lg:gap-14">
             <div className="hidden shrink-0 lg:block">
-              <SirenSlashVignette />
+              <AnimatedVignette variant="siren" fallbackArt={<SirenSlashVignette />} className="h-32 w-32" />
             </div>
 
             <div className="max-w-2xl text-center">
@@ -138,7 +154,7 @@ export function Landing() {
             </div>
 
             <div className="hidden shrink-0 lg:block">
-              <PhonePulseVignette />
+              <AnimatedVignette variant="blind" fallbackArt={<PhonePulseVignette />} className="h-32 w-36" />
             </div>
           </div>
 
@@ -158,7 +174,7 @@ export function Landing() {
           </svg>
         </section>
 
-        <section id="how-it-works" className="relative mx-auto max-w-4xl px-6 py-10 md:py-16">
+        <section id="how-it-works" ref={storyRef} className="relative mx-auto max-w-4xl px-6 py-10 md:py-16">
           <div className="mb-14 max-w-md md:mx-auto md:text-center">
             <h2 className="text-2xl font-semibold tracking-tight text-[#1A1A1A] md:text-3xl">
               How <span className="text-[#1F4D3A] underline decoration-[#1F4D3A]/40 underline-offset-4">Kavach</span> works
@@ -178,16 +194,27 @@ export function Landing() {
             >
               <path
                 d="M400 0 C540 90, 560 190, 400 260 C240 330, 240 440, 400 510 C560 580, 520 670, 400 740"
-                stroke="#C9C4B8"
+                stroke="#E6E2D8"
                 strokeWidth="1.5"
                 strokeLinecap="round"
+              />
+              <motion.path
+                d="M400 0 C540 90, 560 190, 400 260 C240 330, 240 440, 400 510 C560 580, 520 670, 400 740"
+                stroke="#1F4D3A"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                pathLength={reduced ? 1 : undefined}
+                style={reduced ? undefined : { pathLength: smoothProgress }}
               />
             </svg>
 
             <div className="relative space-y-16 md:space-y-24">
-              <div className="grid items-center gap-8 md:grid-cols-2">
+              <div className="relative grid items-center gap-8 md:grid-cols-2">
+                <div className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+                  <BeatAnchor reduced={reduced} />
+                </div>
                 <div className="flex justify-start md:justify-end md:pr-8">
-                  <ChecklistArt />
+                  <AnimatedVignette variant="blind" fallbackArt={<ChecklistArt />} className="h-32 w-44" />
                 </div>
                 <div className="md:pl-8">
                   <p className="font-mono text-xs text-[#1F4D3A]">01</p>
@@ -198,7 +225,10 @@ export function Landing() {
                 </div>
               </div>
 
-              <div id="who-its-for" className="grid items-center gap-8 md:grid-cols-2">
+              <div id="who-its-for" className="relative grid items-center gap-8 md:grid-cols-2">
+                <div className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+                  <BeatAnchor reduced={reduced} />
+                </div>
                 <div className="order-2 md:order-1 md:pr-8 md:text-right">
                   <p className="font-mono text-xs text-[#B91C1C]">02</p>
                   <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-[#1A1A1A]">Alerts turn into sight and touch</h3>
@@ -207,13 +237,16 @@ export function Landing() {
                   </p>
                 </div>
                 <div className="order-1 flex justify-start md:order-2 md:pl-8">
-                  <SightTouchArt />
+                  <AnimatedVignette variant="deaf" fallbackArt={<SightTouchArt />} className="h-32 w-44" />
                 </div>
               </div>
 
-              <div className="grid items-center gap-8 md:grid-cols-2">
+              <div className="relative grid items-center gap-8 md:grid-cols-2">
+                <div className="absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+                  <BeatAnchor reduced={reduced} />
+                </div>
                 <div className="flex justify-start md:justify-end md:pr-8">
-                  <MorphGridArt />
+                  <AnimatedVignette variant="morph" fallbackArt={<MorphGridArt />} className="h-32 w-44" />
                 </div>
                 <div className="md:pl-8">
                   <p className="font-mono text-xs text-[#1F4D3A]">03</p>

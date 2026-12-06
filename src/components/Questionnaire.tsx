@@ -1,4 +1,4 @@
-import { motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import type { Need } from '../engine/types'
 import { useStore } from '../store'
@@ -112,8 +112,10 @@ export function Questionnaire() {
   const skipToApp = useStore((s) => s.skipToApp)
   const setEntryStage = useStore((s) => s.setEntryStage)
   const completeOnboarding = useStore((s) => s.completeOnboarding)
+  const reduced = Boolean(useReducedMotion())
 
   const [step, setStep] = useState(0)
+  const [direction, setDirection] = useState(1)
   const [answers, setAnswers] = useState<Record<Need, boolean>>({
     deaf: initialNeeds.includes('deaf'),
     lowvision: initialNeeds.includes('lowvision'),
@@ -129,23 +131,26 @@ export function Questionnaire() {
     return (Object.keys(answers) as Need[]).filter((k) => answers[k])
   }, [answers])
 
-  const summary = useMemo(() => {
-    if (selectedNeeds.length === 0) {
-      return 'Your Kavach screen will use: Standard Calm dashboard, audible alerts, and full crisis controls.'
-    }
+  const summaryPills = useMemo(() => {
     const items: string[] = []
     if (answers.deaf) items.push('Visual perimeter pulse + Text SOS')
     if (answers.lowvision) items.push('Daylight high-contrast + extra-large text')
-    if (answers.blind) items.push('Audio-first narration + screen-reader linear layout')
+    if (answers.blind) items.push('Audio-first narration + linear layout')
     if (answers.wheelchair) items.push('Step-free shelters only + 48px targets')
     if (answers.elderly) items.push('One simple step at a time')
-    return `Your Kavach screen will use: ${items.join(', ')}.`
-  }, [answers, selectedNeeds.length])
+    if (items.length === 0) items.push('Standard Calm dashboard + audible alerts')
+    return items
+  }, [answers])
+
+  const goToStep = (next: number) => {
+    setDirection(next > step ? 1 : -1)
+    setStep(next)
+  }
 
   const choose = (patch: Partial<Record<Need, boolean>>) => {
     setAnswers((prev) => ({ ...prev, ...patch }))
     if (!isLast) {
-      setStep((s) => s + 1)
+      goToStep(step + 1)
     }
   }
 
@@ -159,7 +164,10 @@ export function Questionnaire() {
       if (idx >= 0 && idx < current.options.length) {
         const opt = current.options[idx]
         setAnswers((prev) => ({ ...prev, ...opt.patch }))
-        if (!isLast) setStep((s) => s + 1)
+        if (!isLast) {
+          setDirection(1)
+          setStep((s) => s + 1)
+        }
       }
     }
     window.addEventListener('keydown', onKey)
@@ -167,7 +175,7 @@ export function Questionnaire() {
   }, [current, isLast])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#FAF9F6] text-[#1A1A1A]">
+    <div className="flex min-h-dvh flex-col overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
       <header className="mx-auto flex h-16 w-full max-w-3xl items-center justify-between px-6">
         <div className="flex items-center gap-2">
           <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" aria-hidden="true">
@@ -187,79 +195,129 @@ export function Questionnaire() {
       </header>
 
       <div className="mx-auto w-full max-w-3xl px-6">
-        <div className="h-[2px] w-full bg-[#E6E2D8]" role="progressbar" aria-label="Questionnaire progress" aria-valuenow={step + 1} aria-valuemin={1} aria-valuemax={4}>
-          <div className="h-full bg-[#1F4D3A] transition-[width] duration-200 ease-out" style={{ width: `${((step + 1) / 4) * 100}%` }} />
+        <div
+          className="h-[2px] w-full overflow-hidden bg-[#E6E2D8]"
+          role="progressbar"
+          aria-label="Questionnaire progress"
+          aria-valuenow={step + 1}
+          aria-valuemin={1}
+          aria-valuemax={4}
+        >
+          <motion.div
+            className="h-full origin-left bg-[#1F4D3A]"
+            initial={false}
+            animate={{ scaleX: (step + 1) / 4 }}
+            transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 28 }}
+          />
         </div>
       </div>
 
       <main id="main" className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center px-6 py-10">
-        <motion.div
-          key={current.id}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-        >
-          <p className="font-mono text-xs text-[#5C5852]">Question {step + 1} of 4</p>
-          <h1 className="mt-2 text-2xl leading-snug font-semibold tracking-tight text-[#1A1A1A] sm:text-3xl">
-            {current.prompt}
-          </h1>
+        <AnimatePresence mode="wait" custom={direction}>
+          <motion.div
+            key={current.id}
+            custom={direction}
+            initial={reduced ? { opacity: 1, x: 0 } : { opacity: 0, x: direction * 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduced ? { opacity: 1, x: 0 } : { opacity: 0, x: direction * -24 }}
+            transition={{ duration: reduced ? 0 : 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <p className="font-mono text-xs text-[#5C5852]">Question {step + 1} of 4</p>
+            <h1 className="mt-2 text-2xl leading-snug font-semibold tracking-tight text-[#1A1A1A] sm:text-3xl">
+              {current.prompt}
+            </h1>
 
-          <div className="mt-6 space-y-3" role="radiogroup" aria-label={current.prompt}>
-            {current.options.map((opt, idx) => {
-              const selected = opt.isSelected(answers)
-              return (
-                <button
-                  key={opt.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => choose(opt.patch)}
-                  className={`flex min-h-14 w-full items-start gap-3.5 rounded-[8px] border-2 p-4 text-left transition-colors ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
-                >
-                  <span className="mt-0.5 shrink-0 font-mono text-xs text-[#5C5852]">{idx + 1}.</span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold text-[#1A1A1A] sm:text-base">{opt.label}</span>
-                    <span className="mt-1 block text-xs leading-relaxed text-[#5C5852] sm:text-sm">{opt.detail}</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          {isLast && (
-            <div aria-live="polite" className="mt-5 rounded-[8px] border border-[#E6E2D8] bg-[#FFFFFF] p-4 text-sm text-[#1A1A1A]">
-              {summary}
+            <div className="mt-6 space-y-3" role="radiogroup" aria-label={current.prompt}>
+              {current.options.map((opt, idx) => {
+                const selected = opt.isSelected(answers)
+                return (
+                  <motion.button
+                    key={opt.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    whileTap={reduced ? undefined : { scale: 0.99 }}
+                    onClick={() => choose(opt.patch)}
+                    className={`flex min-h-14 w-full items-start gap-3.5 rounded-[8px] border-2 p-4 text-left transition-colors ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
+                  >
+                    <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-[#C9C4B8] bg-[#FFFFFF] font-mono text-xs text-[#5C5852]">
+                      {selected ? (
+                        <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
+                          <motion.path
+                            d="M3.5 8.5L6.5 11.5L12.5 4.5"
+                            stroke="#1F4D3A"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            initial={{ pathLength: reduced ? 1 : 0 }}
+                            animate={{ pathLength: 1 }}
+                            transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
+                          />
+                        </svg>
+                      ) : (
+                        idx + 1
+                      )}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-[#1A1A1A] sm:text-base">{opt.label}</span>
+                      <span className="mt-1 block text-xs leading-relaxed text-[#5C5852] sm:text-sm">{opt.detail}</span>
+                    </span>
+                  </motion.button>
+                )
+              })}
             </div>
-          )}
 
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <button
-              type="button"
-              onClick={() => (step === 0 ? setEntryStage('landing') : setStep((s) => s - 1))}
-              className="text-left text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
-            >
-              &lt;- Back
-            </button>
-
-            {isLast ? (
-              <button
-                type="button"
-                onClick={finish}
-                className="w-full rounded-[6px] bg-[#1F4D3A] px-8 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
-              >
-                Open my Kavach screen -&gt;
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setStep((s) => s + 1)}
-                className="w-full rounded-[6px] bg-[#1F4D3A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
-              >
-                Continue -&gt;
-              </button>
+            {isLast && (
+              <div aria-live="polite" className="mt-5 rounded-[8px] border border-[#E6E2D8] bg-[#FFFFFF] p-4">
+                <p className="text-xs font-medium text-[#5C5852]">Your Kavach screen will use:</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <AnimatePresence>
+                    {summaryPills.map((pill) => (
+                      <motion.span
+                        key={pill}
+                        initial={reduced ? { opacity: 1 } : { opacity: 0, y: 4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: reduced ? 0 : 0.18 }}
+                        className="rounded-md border border-[#1F4D3A]/25 bg-[#F2F7F4] px-2.5 py-1 font-mono text-xs text-[#1F4D3A]"
+                      >
+                        {pill}
+                      </motion.span>
+                    ))}
+                  </AnimatePresence>
+                </div>
+              </div>
             )}
-          </div>
-        </motion.div>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => (step === 0 ? setEntryStage('landing') : goToStep(step - 1))}
+                className="text-left text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
+              >
+                &lt;- Back
+              </button>
+
+              {isLast ? (
+                <button
+                  type="button"
+                  onClick={finish}
+                  className="w-full rounded-[6px] bg-[#1F4D3A] px-8 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
+                >
+                  Open my Kavach screen -&gt;
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => goToStep(step + 1)}
+                  className="w-full rounded-[6px] bg-[#1F4D3A] px-6 py-3 text-sm font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
+                >
+                  Continue -&gt;
+                </button>
+              )}
+            </div>
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
   )
