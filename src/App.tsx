@@ -9,6 +9,7 @@ import { hasBackend } from './lib/api'
 import { speak, unlockAudio } from './lib/senses'
 import { connectStream } from './lib/stream'
 import { accessibilityNeedsOf, useStore } from './store'
+import type { EntryStage } from './store'
 
 export default function App() {
   const entryStage = useStore((s) => s.entryStage)
@@ -71,6 +72,34 @@ export default function App() {
       window.removeEventListener('resize', onResize)
     }
   }, [setWidth])
+
+  useEffect(() => {
+    const s = useStore.getState()
+    try {
+      window.history.replaceState({ entryStage: s.entryStage, stepIndex: s.questionnaireStep }, '')
+    } catch {
+      /* ignore */
+    }
+    const onPopState = (e: PopStateEvent) => {
+      const cur = useStore.getState()
+      if (cur.plan.mode === 'crisis' || cur.alert.active) {
+        try {
+          window.history.pushState({ entryStage: 'app', stepIndex: cur.questionnaireStep }, '')
+        } catch {
+          /* ignore */
+        }
+        return
+      }
+      const st = e.state as { entryStage?: EntryStage; stepIndex?: number } | null
+      if (st?.entryStage) {
+        cur.syncFromHistory(st.entryStage, st.stepIndex ?? 0)
+      } else {
+        cur.syncFromHistory('landing', 0)
+      }
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -27,6 +27,17 @@ import { prefersReducedMotion, setSpeechMuted, siren, speak, stopSpeaking, unloc
 
 export type EntryStage = 'landing' | 'questionnaire' | 'app'
 
+function pushNavHistory(entryStage: EntryStage, stepIndex: number) {
+  if (typeof window === 'undefined') return
+  try {
+    const cur = window.history.state as { entryStage?: EntryStage; stepIndex?: number } | null
+    if (cur?.entryStage === entryStage && cur?.stepIndex === stepIndex) return
+    window.history.pushState({ entryStage, stepIndex }, '')
+  } catch {
+    /* ignore */
+  }
+}
+
 export interface HistoryItem {
   at: number
   intent: IntentId
@@ -44,6 +55,7 @@ interface AlertState {
 
 interface Store {
   entryStage: EntryStage
+  questionnaireStep: number
   hasOnboarded: boolean
   voiceMuted: boolean
   plan: LayoutPlan
@@ -110,7 +122,9 @@ interface Store {
   setConnectionStatus: (status: ConnectionStatus) => void
   syncFromServer: () => Promise<void>
   applyServerEvent: (event: string, data: unknown) => void
-  setEntryStage: (stage: EntryStage) => void
+  setEntryStage: (stage: EntryStage, stepIndex?: number) => void
+  setQuestionnaireStep: (step: number) => void
+  syncFromHistory: (stage: EntryStage, stepIndex: number) => void
   setVoiceMuted: (muted: boolean) => void
   toggleVoiceMuted: () => void
   completeOnboarding: (needs: Need[], armSenses: boolean) => void
@@ -287,6 +301,7 @@ export const useStore = create<Store>((set, get) => {
 
   return {
     entryStage: initialEntryStage,
+    questionnaireStep: 0,
     hasOnboarded: initialHasOnboarded,
     voiceMuted: initialVoiceMuted,
     plan: initialPlan,
@@ -700,7 +715,19 @@ export const useStore = create<Store>((set, get) => {
       }
     },
 
-    setEntryStage: (entryStage) => set({ entryStage }),
+    setEntryStage: (entryStage, stepIndex = 0) => {
+      set({ entryStage, questionnaireStep: stepIndex })
+      pushNavHistory(entryStage, stepIndex)
+    },
+
+    setQuestionnaireStep: (questionnaireStep) => {
+      set({ questionnaireStep })
+      pushNavHistory('questionnaire', questionnaireStep)
+    },
+
+    syncFromHistory: (entryStage, questionnaireStep) => {
+      set({ entryStage, questionnaireStep })
+    },
 
     setVoiceMuted: (voiceMuted) => {
       setSpeechMuted(voiceMuted)
@@ -758,6 +785,7 @@ export const useStore = create<Store>((set, get) => {
       if (selectedNeeds.includes('blind') && !selectedNeeds.includes('deaf')) {
         speak(`${nextPlan.headline}. ${nextPlan.sub} ${nextPlan.reason}`)
       }
+      pushNavHistory('app', 3)
       requestAnimationFrame(() => {
         document.getElementById('dashboard-heading')?.focus()
       })
@@ -767,14 +795,16 @@ export const useStore = create<Store>((set, get) => {
       unlockSenses()
       set({ hasOnboarded: true, entryStage: 'app' })
       persist()
+      pushNavHistory('app', get().questionnaireStep)
       requestAnimationFrame(() => {
         document.getElementById('dashboard-heading')?.focus()
       })
     },
 
     resetToLanding: () => {
-      set({ entryStage: 'landing', hasOnboarded: false })
+      set({ entryStage: 'landing', questionnaireStep: 0, hasOnboarded: false })
       persist()
+      pushNavHistory('landing', 0)
     },
   }
 })

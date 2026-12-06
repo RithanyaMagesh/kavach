@@ -329,6 +329,7 @@ function ActiveAdaptationStrip() {
   const profile = useStore((s) => s.profile)
   const prefs = useStore((s) => s.prefs)
   const navigate = useStore((s) => s.navigate)
+  const setEntryStage = useStore((s) => s.setEntryStage)
   const a = accessibilityNeedsOf(profile, prefs)
   const active: string[] = []
   if (a.deaf) active.push('Deaf')
@@ -355,9 +356,14 @@ function ActiveAdaptationStrip() {
       <span>
         Tailored for: <strong className="font-medium text-ink">{label}</strong>
       </span>
-      <button type="button" onClick={editMedicalCard} className="underline underline-offset-4 transition-colors hover:text-ink">
-        Edit in Medical Card
-      </button>
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={() => setEntryStage('questionnaire', 0)} className="underline underline-offset-4 transition-colors hover:text-ink">
+          &lt;- Change setup
+        </button>
+        <button type="button" onClick={editMedicalCard} className="underline underline-offset-4 transition-colors hover:text-ink">
+          Edit in Medical Card
+        </button>
+      </div>
     </div>
   )
 }

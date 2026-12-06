@@ -123,8 +123,16 @@ export function Questionnaire() {
   const completeOnboarding = useStore((s) => s.completeOnboarding)
   const reduced = Boolean(useReducedMotion())
 
-  const [step, setStep] = useState(0)
+  const step = useStore((s) => s.questionnaireStep)
+  const setStep = useStore((s) => s.setQuestionnaireStep)
   const [direction, setDirection] = useState(1)
+  const prevStepRef = useRef(step)
+  useEffect(() => {
+    if (prevStepRef.current !== step) {
+      setDirection(step > prevStepRef.current ? 1 : -1)
+      prevStepRef.current = step
+    }
+  }, [step])
   const [answers, setAnswers] = useState<Record<Need, boolean>>({
     deaf: initialNeeds.includes('deaf'),
     lowvision: initialNeeds.includes('lowvision'),
