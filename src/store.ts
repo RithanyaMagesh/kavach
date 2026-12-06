@@ -25,7 +25,7 @@ import { cancelSosRemote, checkinShelterRemote, fetchState, flushSosQueue, hasBa
 import type { RemoteShelter } from './lib/api'
 import { prefersReducedMotion, siren, speak, unlockSenses, vibrate } from './lib/senses'
 
-export type EntryStage = 'landing' | 'onboarding' | 'app'
+export type EntryStage = 'landing' | 'questionnaire' | 'app'
 
 export interface HistoryItem {
   at: number

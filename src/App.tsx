@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { Dashboard } from './components/Dashboard'
 import { Landing } from './components/Landing'
-import { Onboarding } from './components/Onboarding'
+import { Questionnaire } from './components/Questionnaire'
 import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
 import { hasBackend } from './lib/api'
 import { unlockAudio } from './lib/senses'
@@ -103,8 +103,8 @@ export default function App() {
       </div>
       {entryStage === 'landing' ? (
         <Landing />
-      ) : entryStage === 'onboarding' ? (
-        <Onboarding />
+      ) : entryStage === 'questionnaire' ? (
+        <Questionnaire />
       ) : (
         <div id="app-root" className="min-h-dvh bg-bg text-ink">
           <Sidebar />

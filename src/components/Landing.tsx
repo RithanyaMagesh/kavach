@@ -1,195 +1,262 @@
-import { motion } from 'motion/react'
-import { useState } from 'react'
 import { useStore } from '../store'
 
-type PreviewState = 'calm' | 'crisis' | 'deaf'
+function SirenSlashVignette() {
+  return (
+    <svg viewBox="0 0 120 120" className="h-28 w-28" fill="none" aria-hidden="true">
+      <circle cx="52" cy="60" r="24" fill="#B91C1C" fillOpacity="0.1" />
+      <path d="M26 52H42L66 36V84L42 68H26V52Z" stroke="#1A1A1A" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M76 47C82 54 82 66 76 73" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M86 39C95 50 95 70 86 81" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M22 92L96 28" stroke="#B91C1C" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  )
+}
 
-const SPEC_READOUT: Record<PreviewState, string> = {
-  calm: 'DENSITY: FULL · WIDGETS: 16 · NAV: FREE BROWSE · AUDIO: IDLE',
-  crisis: 'DENSITY: MINIMAL · WIDGETS: 4 · NAV: GUIDED STEPS · AUDIO: SIREN',
-  deaf: 'DENSITY: MINIMAL · ALERT: VISUAL + HAPTICS · CALLS -> TEXT SOS',
+function PhonePulseVignette() {
+  return (
+    <svg viewBox="0 0 120 120" className="h-28 w-28" fill="none" aria-hidden="true">
+      <rect x="38" y="22" width="44" height="76" rx="6" fill="#1F4D3A" fillOpacity="0.08" stroke="#1A1A1A" strokeWidth="1.5" />
+      <rect x="44" y="30" width="32" height="54" rx="2" stroke="#B91C1C" strokeWidth="1.75" />
+      <path d="M50 48H70M50 58H64" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M26 44C21 53 21 67 26 76" stroke="#1F4D3A" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M94 44C99 53 99 67 94 76" stroke="#1F4D3A" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function ChecklistArt() {
+  return (
+    <svg viewBox="0 0 180 140" className="h-32 w-44 shrink-0" fill="none" aria-hidden="true">
+      <rect x="28" y="18" width="124" height="104" rx="4" fill="#1F4D3A" fillOpacity="0.07" stroke="#1A1A1A" strokeWidth="1.5" />
+      <rect x="44" y="38" width="14" height="14" rx="2" stroke="#1F4D3A" strokeWidth="1.5" />
+      <path d="M47 45L50 48L55 42" stroke="#1F4D3A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M68 45H132" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="44" y="64" width="14" height="14" rx="2" stroke="#1F4D3A" strokeWidth="1.5" />
+      <path d="M47 71L50 74L55 68" stroke="#1F4D3A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M68 71H124" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="44" y="90" width="14" height="14" rx="2" stroke="#1A1A1A" strokeWidth="1.5" />
+      <path d="M68 97H116" stroke="#5C5852" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function SightTouchArt() {
+  return (
+    <svg viewBox="0 0 180 140" className="h-32 w-44 shrink-0" fill="none" aria-hidden="true">
+      <rect x="58" y="14" width="64" height="112" rx="6" fill="#B91C1C" fillOpacity="0.08" stroke="#1A1A1A" strokeWidth="1.5" />
+      <rect x="65" y="24" width="50" height="84" rx="2" stroke="#B91C1C" strokeWidth="1.75" />
+      <path d="M73 42H107M73 52H99" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="73" y="84" width="34" height="14" rx="2" fill="#B91C1C" />
+      <path d="M40 50C33 62 33 78 40 90" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M140 50C147 62 147 78 140 90" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function MorphGridArt() {
+  return (
+    <svg viewBox="0 0 180 140" className="h-32 w-44 shrink-0" fill="none" aria-hidden="true">
+      <rect x="16" y="28" width="48" height="84" rx="3" stroke="#5C5852" strokeWidth="1.5" strokeDasharray="3 3" />
+      <path d="M24 44H56M24 56H56M24 68H56M24 80H56M24 92H56" stroke="#5C5852" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M74 70H98M92 64L98 70L92 76" stroke="#1A1A1A" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="108" y="24" width="56" height="92" rx="4" fill="#1F4D3A" fillOpacity="0.08" stroke="#1A1A1A" strokeWidth="1.5" />
+      <rect x="116" y="34" width="40" height="18" rx="2" stroke="#1F4D3A" strokeWidth="1.5" />
+      <rect x="116" y="58" width="40" height="22" rx="2" stroke="#1A1A1A" strokeWidth="1.5" />
+      <rect x="116" y="86" width="40" height="18" rx="2" fill="#1F4D3A" />
+    </svg>
+  )
 }
 
 export function Landing() {
   const setEntryStage = useStore((s) => s.setEntryStage)
   const skipToApp = useStore((s) => s.skipToApp)
-  const [preview, setPreview] = useState<PreviewState>('deaf')
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[1440px] flex-col border-x border-[#D8D3C8] bg-[#F5F3EE] text-[#141413]">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#D8D3C8] px-6 lg:px-8">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-2 text-sm font-bold tracking-[-0.02em] text-[#141413]">
-            KAVACH
-            <span className="size-2 bg-[#B91C1C]" aria-hidden="true" />
-          </span>
-          <span className="h-4 w-px bg-[#D8D3C8]" aria-hidden="true" />
-          <span className="font-mono text-[11px] tracking-wider text-[#57534E]">WARD 12 · KADALPURAM</span>
+    <div className="min-h-dvh overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
+      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-6">
+        <div className="flex items-center gap-2.5">
+          <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3" stroke="#1A1A1A" strokeWidth="1.5" />
+            <circle cx="12" cy="12" r="3" fill="#1F4D3A" />
+          </svg>
+          <span className="text-base font-semibold tracking-tight text-[#1A1A1A]">Kavach</span>
         </div>
-        <button
-          type="button"
-          onClick={skipToApp}
-          className="font-mono text-xs text-[#4A4741] underline underline-offset-4 transition-colors hover:text-[#141413]"
-        >
-          Skip to dashboard -&gt;
-        </button>
+
+        <nav aria-label="Page sections" className="hidden items-center gap-7 text-sm text-[#5C5852] md:flex">
+          <a href="#how-it-works" className="transition-colors hover:text-[#1A1A1A]">
+            How it works
+          </a>
+          <a href="#who-its-for" className="transition-colors hover:text-[#1A1A1A]">
+            Who it&apos;s for
+          </a>
+          <a href="#simulated-demo" className="transition-colors hover:text-[#1A1A1A]">
+            Simulated demo
+          </a>
+        </nav>
+
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={skipToApp}
+            className="text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
+          >
+            Skip to app
+          </button>
+          <button
+            type="button"
+            onClick={() => setEntryStage('questionnaire')}
+            className="rounded-[6px] bg-[#1F4D3A] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
+          >
+            Start questionnaire
+          </button>
+        </div>
       </header>
 
-      <main id="main" className="grid flex-1 grid-cols-1 lg:grid-cols-12">
-        <section className="flex flex-col justify-between border-b border-[#D8D3C8] bg-[#F5F3EE] p-8 lg:col-span-7 lg:border-r lg:border-b-0 lg:p-14">
-          <div>
-            <h1 className="max-w-2xl text-[clamp(2.6rem,4.8vw,4.5rem)] leading-[0.98] font-semibold tracking-[-0.04em] text-[#141413]">
-              When the siren sounds, a deaf person hears nothing.
-            </h1>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#4A4741]">
-              Kavach rebuilds its screen around how you escape. Sound becomes visual pulse, vibration, live captions, and step-free routes.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-6">
-              <button
-                type="button"
-                onClick={() => setEntryStage('onboarding')}
-                className="rounded-[4px] bg-[#141413] px-6 py-3.5 text-sm font-medium text-[#F5F3EE] transition-colors hover:bg-[#1F4D3A]"
-              >
-                Set up your safety screen -&gt;
-              </button>
-              <button
-                type="button"
-                onClick={skipToApp}
-                className="text-sm text-[#4A4741] underline underline-offset-4 transition-colors hover:text-[#141413]"
-              >
-                Use default layout
-              </button>
+      <main id="main">
+        <section className="relative mx-auto max-w-6xl px-6 pt-12 pb-16 md:pt-16 md:pb-20">
+          <div className="flex items-center justify-center gap-8 lg:gap-14">
+            <div className="hidden shrink-0 lg:block">
+              <SirenSlashVignette />
+            </div>
+
+            <div className="max-w-2xl text-center">
+              <h1 className="mx-auto max-w-2xl text-4xl leading-[1.1] font-semibold tracking-tight text-[#1A1A1A] md:text-5xl">
+                Forget everything you know about disaster alerts.
+              </h1>
+              <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-[#5C5852] md:text-lg">
+                When a siren sounds, a deaf person hears nothing. Kavach reshapes your entire screen around how you see, hear, and move.
+              </p>
+              <div className="mt-7 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setEntryStage('questionnaire')}
+                  className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
+                >
+                  Build your safety screen -&gt;
+                </button>
+              </div>
+            </div>
+
+            <div className="hidden shrink-0 lg:block">
+              <PhonePulseVignette />
             </div>
           </div>
 
-          <div className="mt-12 grid grid-cols-1 gap-6 border-t border-[#D8D3C8] pt-8 sm:grid-cols-3">
-            <div>
-              <p className="font-mono text-3xl font-medium tracking-tight text-[#141413] tnum lg:text-4xl">20%</p>
-              <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
-                Disabled residents who can evacuate without difficulty (UN).
-              </p>
-            </div>
-            <div>
-              <p className="font-mono text-3xl font-medium tracking-tight text-[#1F4D3A] tnum lg:text-4xl">38%</p>
-              <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
-                Share who evacuate safely with accessible early warning.
-              </p>
-            </div>
-            <div>
-              <p className="font-mono text-3xl font-medium tracking-tight text-[#B91C1C] tnum lg:text-4xl">3.7L</p>
-              <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
-                Evacuated in one East Coast cyclone (Cyclone Akvan, 2026).
-              </p>
+          <svg
+            viewBox="0 0 800 88"
+            className="mx-auto mt-8 hidden h-20 w-full max-w-3xl md:block"
+            fill="none"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M90 4 C140 62, 320 18, 400 44 C480 70, 620 26, 400 86"
+              stroke="#C9C4B8"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+        </section>
+
+        <section id="how-it-works" className="relative mx-auto max-w-4xl px-6 py-10 md:py-16">
+          <div className="mb-14 max-w-md md:mx-auto md:text-center">
+            <h2 className="text-2xl font-semibold tracking-tight text-[#1A1A1A] md:text-3xl">
+              How <span className="text-[#1F4D3A] underline decoration-[#1F4D3A]/40 underline-offset-4">Kavach</span> works
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#5C5852]">
+              One emergency, completely different interfaces. Here is how your screen adapts in under a second.
+            </p>
+          </div>
+
+          <div className="relative border-l border-[#C9C4B8] pl-6 md:border-l-0 md:pl-0">
+            <svg
+              viewBox="0 0 800 740"
+              className="pointer-events-none absolute inset-0 hidden h-full w-full md:block"
+              fill="none"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M400 0 C540 90, 560 190, 400 260 C240 330, 240 440, 400 510 C560 580, 520 670, 400 740"
+                stroke="#C9C4B8"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+
+            <div className="relative space-y-16 md:space-y-24">
+              <div className="grid items-center gap-8 md:grid-cols-2">
+                <div className="flex justify-start md:justify-end md:pr-8">
+                  <ChecklistArt />
+                </div>
+                <div className="md:pl-8">
+                  <p className="font-mono text-xs text-[#1F4D3A]">01</p>
+                  <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-[#1A1A1A]">Tell us how you escape</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5C5852]">
+                    Answer 4 quick questions about hearing, vision, mobility, and reading pace. Kavach saves your needs locally on your device, with no account required.
+                  </p>
+                </div>
+              </div>
+
+              <div id="who-its-for" className="grid items-center gap-8 md:grid-cols-2">
+                <div className="order-2 md:order-1 md:pr-8 md:text-right">
+                  <p className="font-mono text-xs text-[#B91C1C]">02</p>
+                  <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-[#1A1A1A]">Alerts turn into sight and touch</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5C5852]">
+                    Only 20% of people with disabilities can evacuate sudden disasters easily; accessible warning nearly doubles that to 38%. When Cyclone Vela hits, sound-only sirens become perimeter light pulses, vibration, live captions, and Text SOS.
+                  </p>
+                </div>
+                <div className="order-1 flex justify-start md:order-2 md:pl-8">
+                  <SightTouchArt />
+                </div>
+              </div>
+
+              <div className="grid items-center gap-8 md:grid-cols-2">
+                <div className="flex justify-start md:justify-end md:pr-8">
+                  <MorphGridArt />
+                </div>
+                <div className="md:pl-8">
+                  <p className="font-mono text-xs text-[#1F4D3A]">03</p>
+                  <h3 className="mt-1.5 text-xl font-semibold tracking-tight text-[#1A1A1A]">Your screen rebuilds itself</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#5C5852]">
+                    Menus disappear. Clutter clears out. Whether you need step-free shelters, daylight high-contrast text, or one instruction at a time, Kavach rewires navigation and controls around you.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        <aside
-          aria-label="Live interface morph preview"
-          className="flex flex-col justify-between bg-[#111113] p-6 text-[#F5F5F4] lg:col-span-5 lg:p-10"
-        >
-          <div>
-            <p className="font-mono text-[11px] tracking-wider text-[#A1A1AA]">LIVE INTERFACE MORPH PREVIEW</p>
-            <div role="tablist" aria-label="Interface mode preview" className="mt-3 grid grid-cols-3 rounded-[4px] border border-[#2A2A2E] font-mono text-xs">
-              {(
-                [
-                  { id: 'calm', label: '01 CALM' },
-                  { id: 'crisis', label: '02 CRISIS' },
-                  { id: 'deaf', label: '03 DEAF' },
-                ] as const
-              ).map((tab, idx) => {
-                const active = preview === tab.id
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setPreview(tab.id)}
-                    className={`py-2.5 text-center transition-colors ${idx > 0 ? 'border-l border-[#2A2A2E]' : ''} ${active ? 'bg-[#F5F5F4] font-semibold text-[#111113]' : 'text-[#A1A1AA] hover:text-[#F5F5F4]'}`}
-                  >
-                    {tab.label}
-                  </button>
-                )
-              })}
+        <section id="simulated-demo" className="border-t border-[#E6E2D8] py-14 text-center">
+          <div className="mx-auto max-w-xl px-6">
+            <h2 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">Takes 20 seconds to personalize.</h2>
+            <p className="mt-2 text-sm text-[#5C5852]">
+              Simulated for Kadalpuram (Ward 12). Works completely offline once loaded.
+            </p>
+            <div className="mt-6 flex flex-col items-center justify-center gap-4 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setEntryStage('questionnaire')}
+                className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
+              >
+                Start the 4-question setup -&gt;
+              </button>
+              <button
+                type="button"
+                onClick={skipToApp}
+                className="text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
+              >
+                Or open default dashboard
+              </button>
             </div>
           </div>
-
-          <motion.div
-            key={preview}
-            initial={{ opacity: 0.4 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="my-6"
-          >
-            {preview === 'calm' && (
-              <div className="rounded-[4px] border border-[#D8D3C8] bg-[#F5F3EE] p-5 text-[#141413]">
-                <div className="flex items-center justify-between border-b border-[#D8D3C8] pb-3 font-mono text-[11px] text-[#57534E]">
-                  <span>4-SECTION NAV</span>
-                  <span>NO ACTIVE ALERTS</span>
-                </div>
-                <div className="mt-4">
-                  <p className="font-mono text-xs text-[#57534E]">READY SCORE</p>
-                  <p className="mt-1 font-mono text-4xl font-semibold tracking-tight tnum">78/100</p>
-                </div>
-                <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[#D8D3C8] pt-4 font-mono text-xs">
-                  <div className="border border-[#D8D3C8] bg-[#FFFFFF] p-3">
-                    <p className="text-[#57534E]">SHELTERS</p>
-                    <p className="mt-1 font-medium text-[#1F4D3A]">6 shelters open</p>
-                  </div>
-                  <div className="border border-[#D8D3C8] bg-[#FFFFFF] p-3">
-                    <p className="text-[#57534E]">CHECKLIST</p>
-                    <p className="mt-1 font-medium">6 of 10 packed</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {preview === 'crisis' && (
-              <div className="rounded-[4px] border border-[#2A2A2D] bg-[#0C0C0D] p-5 text-[#F5F5F4]">
-                <div className="flex items-center justify-between bg-[#B91C1C] px-3 py-2 font-mono text-xs font-semibold text-white">
-                  <span>CYCLONE VELA</span>
-                  <span className="tnum">40:00</span>
-                </div>
-                <div className="mt-4 border-b border-[#2A2A2D] pb-4">
-                  <p className="font-mono text-[11px] text-[#A1A1AA]">STEP 1 OF 4: LEAVE NOW</p>
-                  <p className="mt-1.5 text-lg font-semibold">Go to Community Hall</p>
-                  <p className="mt-1 font-mono text-xs text-[#A1A1AA]">Community Hall · 650m · Step-free</p>
-                </div>
-                <div className="mt-4 rounded-[2px] bg-[#B91C1C] py-3 text-center font-mono text-sm font-semibold tracking-wider text-white">
-                  SOS
-                </div>
-              </div>
-            )}
-
-            {preview === 'deaf' && (
-              <div className="kavach-pulse rounded-[4px] border-4 border-[#B91C1C] bg-[#0C0C0D] p-5 text-[#F5F5F4]">
-                <div className="flex items-center justify-between border-b border-[#2A2A2D] pb-3">
-                  <span className="font-mono text-[11px] font-semibold text-[#FF6369]">SIREN OFF · HAPTICS ON</span>
-                  <span className="font-mono text-[11px] text-[#A1A1AA]">VISUAL + ISL</span>
-                </div>
-                <div className="mt-4 border border-[#2A2A2D] bg-[#18181B] p-3">
-                  <p className="font-mono text-[10px] text-[#A1A1AA]">LIVE CAPTION</p>
-                  <p className="mt-1 font-mono text-sm font-semibold text-[#F5F5F4]">
-                    &quot;LEAVE HOME NOW · COMMUNITY HALL 650M&quot;
-                  </p>
-                </div>
-                <div className="mt-4 rounded-[2px] bg-[#B91C1C] py-3 text-center font-mono text-sm font-semibold tracking-wider text-white">
-                  TEXT SOS
-                </div>
-              </div>
-            )}
-          </motion.div>
-
-          <p className="border-t border-[#27272A] pt-4 font-mono text-[11px] leading-relaxed text-[#A1A1AA]">
-            {SPEC_READOUT[preview]}
-          </p>
-        </aside>
+        </section>
       </main>
 
-      <footer className="flex flex-col justify-between gap-2 border-t border-[#D8D3C8] px-6 py-3 font-mono text-[11px] text-[#57534E] sm:flex-row lg:px-8">
-        <span>SIMULATED PROTOTYPE · KADALPURAM WARD 12 · IN REAL EMERGENCIES CALL 112</span>
-        <span>SNH&apos;26 · SNH-WD-02 WEBMORPH</span>
+      <footer className="border-t border-[#E6E2D8] py-5 text-center font-mono text-xs text-[#5C5852]">
+        <div className="mx-auto max-w-6xl px-6">
+          Simulated prototype for SNH&apos;26 (SNH-WD-02 WebMorph) · In a real emergency in India, call 112.
+        </div>
       </footer>
     </div>
   )
