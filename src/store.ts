@@ -1,0 +1,466 @@
+import { toast } from 'sonner'
+import { create } from 'zustand'
+import { CHECKLIST, CHECKLIST_DEFAULT, CYCLONE, DO_THIS_NOW, FAMILY, matchingShelters, recommendedShelter, SHELTERS } from './data/seed'
+import { aiEnabled, refineWithAI } from './engine/aiPlanner'
+import { detectIntent, INTENT_LABEL } from './engine/intent'
+import { buildPlan } from './engine/planner'
+import type { DeviceClass, IntentId, LayoutPlan, Need, PlanContext, PlanSource, Prefs, ProfileId, WidgetId } from './engine/types'
+import { prefersReducedMotion, siren, speak, vibrate } from './lib/senses'
+
+export interface HistoryItem {
+  at: number
+  intent: IntentId
+  label: string
+  source: PlanSource
+  query?: string
+  widgets: number
+}
+
+interface AlertState {
+  active: boolean
+  issuedAt: number
+  landfallAt: number
+}
+
+interface Store {
+  plan: LayoutPlan
+  profile: ProfileId
+  prefs: Prefs
+  checklist: Record<string, boolean>
+  alert: AlertState
+  width: number
+  device: DeviceClass
+  history: HistoryItem[]
+  blueprintAt: number
+  inspectorOpen: boolean
+  currentStep: number
+  doneItems: number[]
+  sosSentAt: number | null
+  selectedShelter: string
+  walkedM: number
+  walking: boolean
+  interactions: { key: string; at: number }[]
+  inferred: { intent: IntentId; title: string; body: string; action: string } | null
+  inferredCooldown: number
+  deafOverlay: boolean
+  aiStatus: 'off' | 'idle' | 'thinking'
+  checkedAt: number
+
+  runQuery: (q: string) => void
+  navigate: (intent: IntentId, source?: PlanSource) => void
+  replan: (source: PlanSource) => void
+  fireAlert: () => void
+  endAlert: () => void
+  setProfile: (p: ProfileId) => void
+  setWidth: (w: number) => void
+  toggleCheck: (id: string) => void
+  pin: (id: WidgetId) => void
+  hide: (id: WidgetId) => void
+  rate: (helpful: boolean) => void
+  toggleNeed: (n: Need) => void
+  record: (key: string) => void
+  acceptInferred: () => void
+  dismissInferred: () => void
+  sendSOS: () => void
+  cancelSOS: () => void
+  nextStep: () => void
+  setStep: (i: number) => void
+  markDone: (i: number) => void
+  selectShelter: (id: string) => void
+  startWalking: () => void
+  tickWalk: (m: number) => void
+  replayBlueprint: () => void
+  setInspector: (open: boolean) => void
+  closeDeafOverlay: () => void
+}
+
+const STORAGE_KEY = 'kavach:v1'
+
+interface Saved {
+  profile: ProfileId
+  prefs: Prefs
+  checklist: Record<string, boolean>
+}
+
+function load(): Partial<Saved> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    return raw ? (JSON.parse(raw) as Partial<Saved>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function save(s: Saved) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+  } catch {
+    /* storage may be unavailable; the app still works */
+  }
+}
+
+export function deviceFor(width: number): DeviceClass {
+  if (width < 640) return 'phone'
+  if (width < 1024) return 'tablet'
+  return 'desktop'
+}
+
+export function readyScoreOf(checklist: Record<string, boolean>) {
+  const done = CHECKLIST.filter((c) => checklist[c.id]).length
+  const kit = Math.round((done / CHECKLIST.length) * 100)
+  const medicines = checklist.c4 ? 90 : 40
+  const contacts = checklist.c10 ? 95 : 70
+  const route = 90
+  const score = Math.round(kit * 0.4 + medicines * 0.2 + contacts * 0.2 + route * 0.2)
+  return { score, kit, medicines, contacts, route, done, total: CHECKLIST.length }
+}
+
+export function needsOf(profile: ProfileId, prefs: Prefs): Need[] {
+  const set = new Set<Need>(prefs.needs)
+  if (profile === 'motor') set.add('wheelchair')
+  if (profile === 'deaf') set.add('deaf')
+  if (profile === 'lowvision') set.add('lowvision')
+  return [...set]
+}
+
+function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt'>): PlanContext {
+  const r = readyScoreOf(s.checklist)
+  const needs = needsOf(s.profile, s.prefs)
+  const rec = recommendedShelter(needs)
+  return {
+    device: s.device,
+    width: s.width,
+    profile: s.profile,
+    prefs: { ...s.prefs, needs },
+    alertActive: s.alert.active,
+    readyScore: r.score,
+    checklistDone: r.done,
+    checklistTotal: r.total,
+    familySafe: FAMILY.filter((f) => f.status === 'safe').length,
+    familyTotal: FAMILY.length,
+    sosSent: s.sosSentAt !== null,
+    matchingShelters: matchingShelters(needs).length,
+    recommendedShelter: rec.short,
+    recommendedDistance: rec.distanceM,
+  }
+}
+
+const saved = load()
+const initialWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
+const initialPrefs: Prefs = { pinned: [], hidden: {}, ratings: [], needs: [], ...saved.prefs }
+const initialProfile: ProfileId = saved.profile ?? 'default'
+const initialChecklist = { ...CHECKLIST_DEFAULT, ...saved.checklist }
+const initialAlert: AlertState = { active: false, issuedAt: 0, landfallAt: 0 }
+
+const initialPlan = buildPlan(
+  'home',
+  contextOf({
+    device: deviceFor(initialWidth),
+    width: initialWidth,
+    profile: initialProfile,
+    prefs: initialPrefs,
+    alert: initialAlert,
+    checklist: initialChecklist,
+    sosSentAt: null,
+  }),
+  { source: 'nav' },
+)
+
+export const useStore = create<Store>((set, get) => {
+  const persist = () => {
+    const s = get()
+    save({ profile: s.profile, prefs: s.prefs, checklist: s.checklist })
+  }
+
+  const apply = (plan: LayoutPlan, opts: { blueprint?: boolean; keepStep?: boolean } = {}) => {
+    const s = get()
+    const blueprint = opts.blueprint && plan.urgency !== 'critical' && !prefersReducedMotion()
+    const sameIntent = s.plan.intent === plan.intent
+    set({
+      plan,
+      currentStep: opts.keepStep && sameIntent ? Math.min(s.currentStep, Math.max(plan.steps.length - 1, 0)) : 0,
+      doneItems: opts.keepStep && sameIntent ? s.doneItems : [],
+      blueprintAt: blueprint ? Date.now() : s.blueprintAt,
+      history: [
+        { at: Date.now(), intent: plan.intent, label: plan.label, source: plan.source, query: plan.query, widgets: plan.widgets.length },
+        ...s.history,
+      ].slice(0, 40),
+    })
+    if (typeof window !== 'undefined' && !opts.keepStep) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  }
+
+  const build = (intent: IntentId, source: PlanSource, extra: { confidence?: number; query?: string } = {}) =>
+    buildPlan(intent, contextOf(get()), { source, ...extra })
+
+  const announceCrisis = () => {
+    const s = get()
+    const steps = DO_THIS_NOW.cyclone_evacuation.map((x, i) => `${i + 1}. ${s.profile === 'elderly' ? x.simple : x.text}.`).join(' ')
+    if (s.profile === 'deaf') {
+      set({ deafOverlay: true })
+      vibrate([500, 250, 500, 250, 500])
+    } else if (s.profile === 'lowvision' || s.profile === 'elderly') {
+      speak(`Cyclone warning. ${s.plan.headline}. ${s.plan.sub} ${steps}`)
+    } else {
+      siren()
+    }
+  }
+
+  return {
+    plan: initialPlan,
+    profile: initialProfile,
+    prefs: initialPrefs,
+    checklist: initialChecklist,
+    alert: initialAlert,
+    width: initialWidth,
+    device: deviceFor(initialWidth),
+    history: [{ at: Date.now(), intent: 'home', label: 'Overview', source: 'nav', widgets: initialPlan.widgets.length }],
+    blueprintAt: 0,
+    inspectorOpen: false,
+    currentStep: 0,
+    doneItems: [],
+    sosSentAt: null,
+    selectedShelter: recommendedShelter(needsOf(initialProfile, initialPrefs)).id,
+    walkedM: 0,
+    walking: false,
+    interactions: [],
+    inferred: null,
+    inferredCooldown: 0,
+    deafOverlay: false,
+    aiStatus: aiEnabled ? 'idle' : 'off',
+    checkedAt: Date.now(),
+
+    runQuery: (q) => {
+      const text = q.trim()
+      if (!text) return
+      const r = detectIntent(text)
+      if (!r.understood) {
+        toast("Kavach couldn't tell what you need", {
+          description: 'Try "Find a shelter I can reach" or "Water is entering my house".',
+        })
+        return
+      }
+      const plan = build(r.intent, 'rules', { confidence: r.confidence, query: text })
+      apply(plan, { blueprint: true })
+      set({ inferred: null })
+      if (plan.urgency === 'critical' && get().profile === 'deaf') vibrate([300, 150, 300])
+      if (plan.urgency === 'critical' && get().profile === 'lowvision') speak(`${plan.headline}. ${plan.sub}`)
+      if (aiEnabled) {
+        set({ aiStatus: 'thinking' })
+        refineWithAI(plan, text, contextOf(get())).then((ai) => {
+          set({ aiStatus: 'idle' })
+          if (ai && get().plan.createdAt === plan.createdAt) {
+            apply(ai, { keepStep: true })
+            toast('Layout refined by the AI planner')
+          }
+        })
+      }
+    },
+
+    navigate: (intent, source = 'nav') => {
+      apply(build(intent, source), { blueprint: true })
+      set({ inferred: null })
+    },
+
+    replan: (source) => {
+      const s = get()
+      const next = build(s.plan.intent, source, { confidence: s.plan.confidence, query: s.plan.query })
+      apply(next, { keepStep: true })
+    },
+
+    fireAlert: () => {
+      const now = Date.now()
+      set({ alert: { active: true, issuedAt: now, landfallAt: now + 40 * 60 * 1000 }, sosSentAt: null, walkedM: 0, walking: false, inferred: null, checkedAt: now })
+      apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
+      announceCrisis()
+    },
+
+    endAlert: () => {
+      set({ alert: { active: false, issuedAt: 0, landfallAt: 0 }, sosSentAt: null, walkedM: 0, walking: false, deafOverlay: false })
+      apply(build('home', 'nav'), { blueprint: true })
+      toast('Alert ended (demo)')
+    },
+
+    setProfile: (p) => {
+      set({ profile: p, selectedShelter: recommendedShelter(needsOf(p, get().prefs)).id })
+      persist()
+      get().replan('profile')
+      const s = get()
+      if (s.alert.active && (s.plan.mode === 'crisis')) announceCrisis()
+    },
+
+    setWidth: (w) => {
+      const s = get()
+      const device = deviceFor(w)
+      const crossed = (s.width < 1180) !== (w < 1180)
+      set({ width: w, device })
+      if (device !== s.device || crossed) get().replan('device')
+    },
+
+    toggleCheck: (id) => {
+      set({ checklist: { ...get().checklist, [id]: !get().checklist[id] } })
+      persist()
+      const s = get()
+      if (s.plan.intent === 'home' || s.plan.intent === 'prepare') {
+        const next = build(s.plan.intent, s.plan.source, { confidence: s.plan.confidence, query: s.plan.query })
+        set({ plan: { ...s.plan, headline: next.headline, sub: next.sub } })
+      }
+    },
+
+    pin: (id) => {
+      const s = get()
+      const pinned = s.prefs.pinned.includes(id) ? s.prefs.pinned.filter((x) => x !== id) : [...s.prefs.pinned, id]
+      set({ prefs: { ...s.prefs, pinned } })
+      persist()
+      toast(pinned.includes(id) ? 'Pinned. It will follow you to other layouts.' : 'Unpinned')
+    },
+
+    hide: (id) => {
+      const s = get()
+      const list = s.prefs.hidden[s.plan.intent] ?? []
+      const hidden = { ...s.prefs.hidden, [s.plan.intent]: [...new Set([...list, id])] }
+      set({ prefs: { ...s.prefs, hidden } })
+      persist()
+      get().replan('feedback')
+      toast(`Hidden from ${INTENT_LABEL[s.plan.intent]}`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            const cur = get()
+            const h = { ...cur.prefs.hidden, [s.plan.intent]: (cur.prefs.hidden[s.plan.intent] ?? []).filter((x) => x !== id) }
+            set({ prefs: { ...cur.prefs, hidden: h } })
+            persist()
+            get().replan('feedback')
+          },
+        },
+      })
+    },
+
+    rate: (helpful) => {
+      const s = get()
+      set({ prefs: { ...s.prefs, ratings: [...s.prefs.ratings, { intent: s.plan.intent, helpful, at: Date.now() }].slice(-30) } })
+      persist()
+      if (helpful) toast('Thanks. Kavach will keep this layout for next time.')
+      else {
+        get().replan('feedback')
+        toast('Got it. Showing less for this from now on.')
+      }
+    },
+
+    toggleNeed: (n) => {
+      const s = get()
+      const needs = s.prefs.needs.includes(n) ? s.prefs.needs.filter((x) => x !== n) : [...s.prefs.needs, n]
+      set({ prefs: { ...s.prefs, needs }, selectedShelter: recommendedShelter(needsOf(s.profile, { ...s.prefs, needs })).id })
+      persist()
+      get().replan('feedback')
+    },
+
+    record: (key) => {
+      const now = Date.now()
+      const s = get()
+      const interactions = [...s.interactions.filter((x) => now - x.at < 60_000), { key, at: now }]
+      set({ interactions })
+      if (s.inferred || now < s.inferredCooldown || s.plan.mode === 'crisis') return
+      const count = (keys: string[]) => interactions.filter((x) => keys.includes(x.key)).length
+      if (s.plan.intent !== 'find_shelter' && count(['shelters', 'route']) >= 2) {
+        set({
+          inferred: {
+            intent: 'find_shelter',
+            title: 'Planning to evacuate?',
+            body: 'You opened shelters and routes twice in the last minute.',
+            action: 'Switch to evacuation view',
+          },
+        })
+      } else if (s.plan.intent !== 'family_check' && count(['family']) >= 2) {
+        set({
+          inferred: {
+            intent: 'family_check',
+            title: 'Checking on your family?',
+            body: "You looked at your family twice in the last minute. Kavach can put everyone's status first.",
+            action: 'Show family first',
+          },
+        })
+      }
+    },
+
+    acceptInferred: () => {
+      const inf = get().inferred
+      if (!inf) return
+      set({ inferred: null, interactions: [] })
+      apply(build(inf.intent, 'inferred', { confidence: 0.81 }), { blueprint: true })
+    },
+
+    dismissInferred: () => set({ inferred: null, interactions: [], inferredCooldown: Date.now() + 120_000 }),
+
+    sendSOS: () => {
+      set({ sosSentAt: Date.now() })
+      vibrate([200])
+      toast.success('SOS sent with your location (simulated)', { description: 'Ward volunteer Priya and the control room were notified.' })
+      const s = get()
+      if (s.plan.intent === 'emergency_help') get().replan('rules')
+    },
+
+    cancelSOS: () => {
+      set({ sosSentAt: null })
+      toast('SOS cancelled')
+      if (get().plan.intent === 'emergency_help') get().replan('rules')
+    },
+
+    nextStep: () => {
+      const s = get()
+      const last = s.plan.steps.length - 1
+      if (s.currentStep >= last) {
+        toast('That was the last step. Stay with your group and keep your phone charged.')
+        return
+      }
+      get().setStep(s.currentStep + 1)
+    },
+
+    setStep: (i) => {
+      set({ currentStep: i })
+      const id = get().plan.steps[i]?.id
+      if (!id) return
+      requestAnimationFrame(() => {
+        document.getElementById(`step-${id}`)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+      })
+    },
+
+    markDone: (i) => {
+      const s = get()
+      const doneItems = s.doneItems.includes(i) ? s.doneItems.filter((x) => x !== i) : [...s.doneItems, i]
+      set({ doneItems })
+    },
+
+    selectShelter: (id) => {
+      set({ selectedShelter: id, walkedM: 0, walking: false })
+      get().record('route')
+    },
+
+    startWalking: () => set({ walking: true, walkedM: 0 }),
+
+    tickWalk: (m) => {
+      const s = get()
+      if (!s.walking) return
+      const total = recommendedShelterDistance(s.selectedShelter)
+      const walkedM = Math.min(total, s.walkedM + m)
+      set({ walkedM, walking: walkedM < total })
+      if (walkedM >= total) toast.success('You have arrived. Check in at the front desk.')
+    },
+
+    replayBlueprint: () => {
+      if (prefersReducedMotion()) {
+        toast('Animations are off because your device asks for reduced motion.')
+        return
+      }
+      set({ blueprintAt: Date.now() })
+    },
+
+    setInspector: (open) => set({ inspectorOpen: open }),
+    closeDeafOverlay: () => set({ deafOverlay: false }),
+  }
+})
+
+function recommendedShelterDistance(id: string) {
+  return SHELTERS.find((s) => s.id === id)?.distanceM ?? 650
+}
+
+export { CYCLONE }

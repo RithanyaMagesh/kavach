@@ -1,0 +1,145 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-bg: var(--k-bg);
+  --color-surface: var(--k-surface);
+  --color-subtle: var(--k-subtle);
+  --color-line: var(--k-border);
+  --color-line-strong: var(--k-border-strong);
+  --color-ink: var(--k-text);
+  --color-muted: var(--k-muted);
+  --color-primary: var(--k-primary);
+  --color-on-primary: var(--k-on-primary);
+  --color-danger: var(--k-danger);
+  --color-danger-text: var(--k-danger-text);
+  --color-danger-soft: var(--k-danger-soft);
+  --color-warn: var(--k-warn);
+  --color-warn-soft: var(--k-warn-soft);
+  --color-safe: var(--k-safe);
+  --color-safe-soft: var(--k-safe-soft);
+}
+
+:root,
+[data-mode="calm"] {
+  --k-bg: #f5f3ee;
+  --k-surface: #ffffff;
+  --k-subtle: #efece5;
+  --k-border: #e7e3da;
+  --k-border-strong: #d6d0c4;
+  --k-text: #1a1a1a;
+  --k-muted: #6b6760;
+  --k-primary: #1f4d3a;
+  --k-on-primary: #ffffff;
+  --k-danger: #c8323a;
+  --k-danger-text: #b42a31;
+  --k-danger-soft: #fbeceb;
+  --k-warn: #b45309;
+  --k-warn-soft: #fdf1e2;
+  --k-safe: #166534;
+  --k-safe-soft: #e8f4ec;
+  --k-sea: #dbe6ec;
+  --k-road: #e4dfd4;
+  --k-zone: rgba(200, 50, 58, 0.07);
+  color-scheme: light;
+}
+
+[data-mode="crisis"] {
+  --k-bg: #0c0c0d;
+  --k-surface: #18181b;
+  --k-subtle: #222225;
+  --k-border: #2a2a2d;
+  --k-border-strong: #3a3a3e;
+  --k-text: #f5f5f4;
+  --k-muted: #a1a1aa;
+  --k-primary: #f5f5f4;
+  --k-on-primary: #0c0c0d;
+  --k-danger: #e5484d;
+  --k-danger-text: #ff6369;
+  --k-danger-soft: #3b1214;
+  --k-warn: #ffb224;
+  --k-warn-soft: #33250b;
+  --k-safe: #30a46c;
+  --k-safe-soft: #10291d;
+  --k-sea: #0f1c24;
+  --k-road: #2c2c30;
+  --k-zone: rgba(229, 72, 77, 0.1);
+  color-scheme: dark;
+}
+
+[data-mode="calm"][data-profile="lowvision"] {
+  --k-text: #000000;
+  --k-muted: #3d3a35;
+  --k-border: #b9b2a4;
+  --k-border-strong: #8f8778;
+}
+
+[data-mode="crisis"][data-profile="lowvision"] {
+  --k-text: #ffffff;
+  --k-muted: #d4d4d8;
+  --k-border: #52525b;
+}
+
+html {
+  background: var(--k-bg);
+  transition: background-color 250ms ease;
+}
+
+body {
+  margin: 0;
+  background: var(--k-bg);
+  color: var(--k-text);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 250ms ease, color 250ms ease;
+}
+
+:focus-visible {
+  outline: 2px solid var(--k-primary);
+  outline-offset: 2px;
+}
+
+[data-mode="crisis"] :focus-visible {
+  outline-color: #f5f5f4;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-profile="motor"] button,
+[data-profile="motor"] a,
+[data-profile="motor"] select,
+[data-profile="motor"] input {
+  min-height: 48px;
+}
+
+@keyframes kavach-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.82;
+  }
+}
+
+/* One slow pulse per second: well under the 3 flashes per second limit (WCAG 2.3.1). */
+.kavach-pulse {
+  animation: kavach-pulse 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kavach-pulse {
+    animation: none;
+  }
+  html,
+  body {
+    transition: none;
+  }
+}

@@ -1,0 +1,97 @@
+export type Urgency = 'low' | 'elevated' | 'high' | 'critical'
+export type Mode = 'calm' | 'crisis'
+export type Size = 'sm' | 'md' | 'lg' | 'xl' | 'full'
+export type DeviceClass = 'phone' | 'tablet' | 'desktop'
+export type ProfileId = 'default' | 'deaf' | 'lowvision' | 'motor' | 'elderly'
+export type Need = 'wheelchair' | 'deaf' | 'lowvision'
+
+export type WidgetId =
+  | 'ready_score'
+  | 'alerts'
+  | 'weather'
+  | 'shelters'
+  | 'route_map'
+  | 'checklist'
+  | 'transport'
+  | 'my_location'
+  | 'family'
+  | 'contacts'
+  | 'helplines'
+  | 'neighbours'
+  | 'medical_card'
+  | 'sos'
+  | 'medicines'
+  | 'kit'
+  | 'power_water'
+  | 'device_status'
+  | 'local_updates'
+  | 'past_alerts'
+  | 'crisis_alert'
+  | 'do_this_now'
+
+export type IntentId =
+  | 'home'
+  | 'cyclone_evacuation'
+  | 'emergency_help'
+  | 'find_shelter'
+  | 'family_check'
+  | 'prepare'
+
+export type PlanSource = 'rules' | 'alert' | 'nav' | 'inferred' | 'ai' | 'device' | 'profile' | 'feedback'
+
+export interface Step {
+  id: string
+  label: string
+}
+
+export interface PlanWidget {
+  id: WidgetId
+  step: string
+  priority: number
+  size: Size
+}
+
+export interface LayoutPlan {
+  intent: IntentId
+  label: string
+  confidence: number
+  urgency: Urgency
+  mode: Mode
+  density: 'full' | 'focused' | 'minimal'
+  steps: Step[]
+  widgets: PlanWidget[]
+  hidden: WidgetId[]
+  headline: string
+  sub: string
+  reason: string
+  source: PlanSource
+  query?: string
+  guided: boolean
+  stepMode: boolean
+  device: DeviceClass
+  createdAt: number
+}
+
+export interface Prefs {
+  pinned: WidgetId[]
+  hidden: Partial<Record<IntentId, WidgetId[]>>
+  ratings: { intent: IntentId; helpful: boolean; at: number }[]
+  needs: Need[]
+}
+
+export interface PlanContext {
+  device: DeviceClass
+  width: number
+  profile: ProfileId
+  prefs: Prefs
+  alertActive: boolean
+  readyScore: number
+  checklistDone: number
+  checklistTotal: number
+  familySafe: number
+  familyTotal: number
+  sosSent: boolean
+  matchingShelters: number
+  recommendedShelter: string
+  recommendedDistance: number
+}

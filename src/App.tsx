@@ -1,0 +1,82 @@
+import { MotionConfig } from 'motion/react'
+import { useEffect } from 'react'
+import { Toaster } from 'sonner'
+import { Dashboard } from './components/Dashboard'
+import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
+import { useStore } from './store'
+
+const FONT_SCALE: Record<string, string> = { lowvision: '20px', elderly: '18px' }
+
+export default function App() {
+  const mode = useStore((s) => s.plan.mode)
+  const profile = useStore((s) => s.profile)
+  const headline = useStore((s) => s.plan.headline)
+  const setWidth = useStore((s) => s.setWidth)
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.mode = mode
+    root.dataset.profile = profile
+    root.style.fontSize = FONT_SCALE[profile] ?? ''
+    document.title = mode === 'crisis' ? `${headline} · Kavach` : 'Kavach'
+  }, [mode, profile, headline])
+
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout>
+    const onResize = () => {
+      clearTimeout(t)
+      t = setTimeout(() => setWidth(window.innerWidth), 120)
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      clearTimeout(t)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [setWidth])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement
+      const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+      const s = useStore.getState()
+      if (e.key === '/') {
+        e.preventDefault()
+        document.getElementById('command-input')?.focus()
+      } else if ((e.key === 's' || e.key === 'S') && s.plan.mode === 'crisis' && !s.sosSentAt) {
+        s.sendSOS()
+      } else if ((e.key === 'n' || e.key === 'N') && s.plan.guided) {
+        s.nextStep()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2">
+        Skip to content
+      </a>
+      <div id="app-root" className="min-h-dvh bg-bg text-ink">
+        <Sidebar />
+        <div className="lg:pl-[248px]">
+          <TopBar />
+          <MobileNav />
+          <main id="main" className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 pb-28 sm:px-6">
+            <PlanHeader />
+            <InferredCard />
+            <Dashboard />
+            <footer className="border-t border-line pt-4 text-xs text-muted">
+              Kavach is a hackathon prototype. Alerts, shelters, people and messages are simulated. In a real emergency, call 112.
+            </footer>
+          </main>
+        </div>
+        <Inspector />
+        <StickySOS />
+        <DeafOverlay />
+        <Toaster theme={mode === 'crisis' ? 'dark' : 'light'} position="bottom-right" closeButton toastOptions={{ style: { borderRadius: 10 } }} />
+      </div>
+    </MotionConfig>
+  )
+}

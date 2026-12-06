@@ -1,0 +1,938 @@
+import {
+  BatteryMedium,
+  Bus,
+  Check,
+  CircleCheck,
+  Droplet,
+  Footprints,
+  HandHelping,
+  MapPin,
+  MessageSquare,
+  Phone,
+  Pill,
+  Siren,
+  TriangleAlert,
+  Video,
+  Volume2,
+  Wifi,
+  Wind,
+  X,
+  Zap,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
+import { toast } from 'sonner'
+import {
+  CHECKLIST,
+  CONTACTS,
+  CYCLONE,
+  DO_THIS_NOW,
+  FAMILY,
+  HOME_POS,
+  KIT,
+  LOCAL_UPDATES,
+  matchingShelters,
+  MEDICINES,
+  NEIGHBOURS,
+  PAST_ALERTS,
+  SHELTERS,
+  TOWN,
+  WEATHER_CALM,
+  WEATHER_CRISIS,
+} from '../data/seed'
+import type { FamilyStatus, Shelter } from '../data/seed'
+import type { Size, WidgetId } from '../engine/types'
+import { clock, speak } from '../lib/senses'
+import { needsOf, readyScoreOf, useStore } from '../store'
+import { Badge, Button, Meter } from './ui'
+
+function useNeeds() {
+  const profile = useStore((s) => s.profile)
+  const prefs = useStore((s) => s.prefs)
+  const needs = needsOf(profile, prefs)
+  return {
+    profile,
+    needs,
+    deaf: needs.includes('deaf'),
+    wheelchair: needs.includes('wheelchair'),
+    lowvision: profile === 'lowvision',
+    elderly: profile === 'elderly',
+  }
+}
+
+function useNow(ms = 1000) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms)
+    return () => clearInterval(t)
+  }, [ms])
+  return now
+}
+
+function Row({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <div className={`flex items-center justify-between gap-3 border-b border-line py-2.5 last:border-b-0 ${className}`}>{children}</div>
+}
+
+/* ---------- Calm overview ---------- */
+
+function ReadyScore() {
+  const checklist = useStore((s) => s.checklist)
+  const navigate = useStore((s) => s.navigate)
+  const r = readyScoreOf(checklist)
+  const status = r.score >= 80 ? 'Prepared' : r.score >= 60 ? 'Mostly prepared' : 'Not ready yet'
+  const subs = [
+    { label: 'Emergency bag', value: r.kit },
+    { label: 'Medicines', value: r.medicines },
+    { label: 'Contacts', value: r.contacts },
+    { label: 'Route known', value: r.route },
+  ]
+  return (
+    <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+      <div className="relative mx-auto w-[200px] shrink-0 sm:mx-0">
+        <svg viewBox="0 0 200 112" className="w-full" aria-hidden="true">
+          <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--k-subtle)" strokeWidth="12" strokeLinecap="round" />
+          <path
+            d="M20 100 A80 80 0 0 1 180 100"
+            fill="none"
+            stroke="var(--k-primary)"
+            strokeWidth="12"
+            strokeLinecap="round"
+            pathLength={100}
+            strokeDasharray={`${r.score} 100`}
+            style={{ transition: 'stroke-dasharray 300ms ease-out' }}
+          />
+        </svg>
+        <div className="absolute inset-x-0 bottom-0 text-center">
+          <div className="font-mono text-5xl leading-none tnum" aria-label={`Ready score ${r.score} out of 100`}>
+            {r.score}
+          </div>
+          <div className="mt-1 text-xs text-muted">out of 100</div>
+        </div>
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-lg font-semibold">{status}</p>
+        <p className="mb-3 text-sm text-muted">Finish {r.total - r.done} more checklist items to reach 80.</p>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+          {subs.map((x) => (
+            <div key={x.label}>
+              <div className="mb-1 flex justify-between text-[13px]">
+                <span className="text-muted">{x.label}</span>
+                <span className="font-mono tnum">{x.value}</span>
+              </div>
+              <Meter value={x.value} max={100} label={x.label} tone={x.value >= 75 ? 'primary' : 'warn'} />
+            </div>
+          ))}
+        </div>
+        <Button size="sm" className="mt-4" onClick={() => navigate('prepare')}>
+          Improve my score
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Alerts() {
+  const mode = useStore((s) => s.plan.mode)
+  if (mode === 'crisis') {
+    return (
+      <div className="space-y-2">
+        <Badge tone="danger">
+          <Siren size={13} aria-hidden="true" /> Cyclone warning
+        </Badge>
+        <p className="text-sm">{CYCLONE.name} is expected to reach the coast within the hour.</p>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <div>
+        <Badge tone="warn">
+          <TriangleAlert size={13} aria-hidden="true" /> Yellow alert
+        </Badge>
+        <p className="mt-1.5 text-sm">Heavy rain likely tomorrow from 6 AM.</p>
+        <p className="text-xs text-muted">Issued 11:20 AM</p>
+      </div>
+      <p className="text-[13px] text-muted">No cyclone warnings for {TOWN.ward}.</p>
+    </div>
+  )
+}
+
+function Weather() {
+  const mode = useStore((s) => s.plan.mode)
+  const w = mode === 'crisis' ? WEATHER_CRISIS : WEATHER_CALM
+  return (
+    <div>
+      <div className="font-mono text-4xl tnum">{w.temp}°C</div>
+      <p className="mt-1 text-sm">{w.summary}</p>
+      <div className="mt-3 flex gap-4 text-[13px] text-muted">
+        <span className="inline-flex items-center gap-1">
+          <Droplet size={14} aria-hidden="true" /> Rain {w.rainChance}%
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <Wind size={14} aria-hidden="true" /> {w.windKmh} km/h
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function ShelterBadges({ s, deaf }: { s: Shelter; deaf: boolean }) {
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {s.stepFree ? <Badge tone="safe">Step-free</Badge> : <Badge tone="warn">Stairs on route</Badge>}
+      {s.accessibleToilet && <Badge>Accessible toilet</Badge>}
+      {s.signInterpreter && <Badge tone={deaf ? 'primary' : 'neutral'}>Sign interpreter</Badge>}
+      {!s.open && <Badge tone="danger">{s.note ?? 'Closed'}</Badge>}
+    </div>
+  )
+}
+
+function Shelters({ size }: { size: Size }) {
+  const { needs, deaf, wheelchair, elderly } = useNeeds()
+  const mode = useStore((s) => s.plan.mode)
+  const selected = useStore((s) => s.selectedShelter)
+  const selectShelter = useStore((s) => s.selectShelter)
+  const record = useStore((s) => s.record)
+  const list = useMemo(() => {
+    const open = matchingShelters(needs)
+    if (mode === 'crisis') {
+      const sel = open.find((s) => s.id === selected)
+      const ordered = sel ? [sel, ...open.filter((s) => s !== sel)] : open
+      return ordered.slice(0, size === 'sm' || size === 'md' ? 2 : 4)
+    }
+    const closed = SHELTERS.filter((s) => !open.includes(s) && (!wheelchair || s.stepFree))
+    return [...open, ...closed].slice(0, size === 'sm' || size === 'md' ? 3 : 5)
+  }, [needs, mode, size, wheelchair, selected])
+  return (
+    <div>
+      {wheelchair && <p className="mb-2 text-[13px] text-muted">Only step-free shelters are listed.</p>}
+      {list.map((s) => {
+        const isSel = s.id === selected
+        const space = s.capacity - s.occupied
+        return (
+          <Row key={s.id}>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <p className={`truncate font-medium ${s.open ? '' : 'text-muted'}`}>{elderly ? s.short : s.name}</p>
+                {isSel && s.open && <Badge tone="primary">Selected</Badge>}
+              </div>
+              <p className="text-[13px] text-muted">
+                <span className="font-mono tnum">{s.distanceM} m</span> · {s.walkMin} min walk
+                {s.open && <> · {space} spaces left</>}
+              </p>
+              {!elderly && <ShelterBadges s={s} deaf={deaf} />}
+            </div>
+            {s.open && (
+              <Button
+                size={mode === 'crisis' && isSel ? 'lg' : 'sm'}
+                variant={isSel ? 'primary' : 'secondary'}
+                onClick={() => {
+                  record('shelters')
+                  selectShelter(s.id)
+                  document.getElementById('widget-route_map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                }}
+              >
+                {mode === 'crisis' && isSel ? 'Go here' : 'Route'}
+              </Button>
+            )}
+          </Row>
+        )
+      })}
+    </div>
+  )
+}
+
+function pointAt(route: [number, number][], frac: number): [number, number] {
+  const segs = route.slice(1).map((p, i) => Math.hypot(p[0] - route[i][0], p[1] - route[i][1]))
+  const total = segs.reduce((a, b) => a + b, 0)
+  let d = frac * total
+  for (let i = 0; i < segs.length; i++) {
+    if (d <= segs[i]) {
+      const t = segs[i] === 0 ? 0 : d / segs[i]
+      return [route[i][0] + (route[i + 1][0] - route[i][0]) * t, route[i][1] + (route[i + 1][1] - route[i][1]) * t]
+    }
+    d -= segs[i]
+  }
+  return route[route.length - 1]
+}
+
+function RouteMap() {
+  const { wheelchair } = useNeeds()
+  const mode = useStore((s) => s.plan.mode)
+  const selectedId = useStore((s) => s.selectedShelter)
+  const walked = useStore((s) => s.walkedM)
+  const walking = useStore((s) => s.walking)
+  const startWalking = useStore((s) => s.startWalking)
+  const tickWalk = useStore((s) => s.tickWalk)
+  const record = useStore((s) => s.record)
+  const shelter = SHELTERS.find((s) => s.id === selectedId) ?? SHELTERS[0]
+  const frac = shelter.distanceM ? walked / shelter.distanceM : 0
+  const pts = shelter.route.map((p) => p.join(',')).join(' ')
+  const dot = pointAt(shelter.route, frac)
+  const progressColor = mode === 'crisis' ? 'var(--k-safe)' : 'var(--k-primary)'
+
+  useEffect(() => {
+    if (!walking) return
+    const t = setInterval(() => tickWalk(25), 400)
+    return () => clearInterval(t)
+  }, [walking, tickWalk])
+
+  return (
+    <div onClick={() => record('route')}>
+      <svg viewBox="0 0 640 300" className="w-full rounded-lg border border-line" role="img" aria-label={`Map from your home to ${shelter.name}, ${shelter.distanceM} metres`}>
+        <rect width="640" height="300" fill="var(--k-subtle)" />
+        <path d="M560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L640 300 L640 0 Z" fill="var(--k-sea)" />
+        <path d="M470 0 L560 0 C540 60 585 120 556 180 C530 235 575 270 560 300 L470 300 Z" fill="var(--k-zone)" />
+        <text x="498" y="24" fontSize="11" fill="var(--k-muted)">Flood zone</text>
+        <text x="590" y="150" fontSize="11" fill="var(--k-muted)" transform="rotate(90 590 150)">Bay of Bengal</text>
+        <g stroke="var(--k-road)" strokeWidth="10" strokeLinecap="round" fill="none">
+          <path d="M30 236 H540" />
+          <path d="M300 30 V280" />
+          <path d="M70 60 V236" />
+          <path d="M176 236 V150 L236 96" />
+          <path d="M150 52 H300" />
+          <path d="M432 236 V270" />
+          <path d="M512 120 V236" />
+        </g>
+        <text x="110" y="258" fontSize="11" fill="var(--k-muted)">Gandhi Road</text>
+        <text x="306" y="44" fontSize="11" fill="var(--k-muted)">Market Street</text>
+        <g>
+          <rect x="166" y="180" width="20" height="14" rx="2" fill="var(--k-surface)" stroke="var(--k-warn)" />
+          <text x="192" y="191" fontSize="10" fill="var(--k-warn)">Stairs</text>
+        </g>
+        <polyline points={pts} fill="none" stroke="var(--k-muted)" strokeWidth="3" strokeDasharray="6 6" strokeLinejoin="round" />
+        <polyline
+          points={pts}
+          fill="none"
+          stroke={progressColor}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          pathLength={1}
+          strokeDasharray={`${frac} 1`}
+        />
+        {SHELTERS.map((s) => {
+          const sel = s.id === shelter.id
+          const unusable = !s.open || (wheelchair && !s.stepFree)
+          return (
+            <g key={s.id}>
+              <circle cx={s.x} cy={s.y} r={sel ? 9 : 6} fill={unusable ? 'var(--k-border-strong)' : sel ? progressColor : 'var(--k-surface)'} stroke={unusable ? 'var(--k-border-strong)' : progressColor} strokeWidth="2" />
+              <text x={s.x + 12} y={s.y + 4} fontSize={sel ? 12 : 11} fontWeight={sel ? 600 : 400} fill={unusable ? 'var(--k-muted)' : 'var(--k-text)'}>
+                {s.short}
+              </text>
+            </g>
+          )
+        })}
+        <circle cx={HOME_POS[0]} cy={HOME_POS[1]} r="8" fill="var(--k-text)" />
+        <text x={HOME_POS[0] - 10} y={HOME_POS[1] + 26} fontSize="12" fontWeight="600" fill="var(--k-text)">
+          You
+        </text>
+        {walked > 0 && <circle cx={dot[0]} cy={dot[1]} r="7" fill={progressColor} stroke="var(--k-surface)" strokeWidth="2" />}
+      </svg>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium">
+            {shelter.short} · <span className="font-mono tnum">{shelter.distanceM} m</span>, about {shelter.walkMin} min
+          </p>
+          <div className="mt-1.5 flex items-center gap-3">
+            <Meter value={walked} max={shelter.distanceM} tone={mode === 'crisis' ? 'safe' : 'primary'} label="Distance walked" />
+            <span className="shrink-0 font-mono text-xs text-muted tnum">
+              {Math.round(walked)} of {shelter.distanceM} m
+            </span>
+          </div>
+          {!shelter.stepFree && <p className="mt-1.5 text-[13px] text-warn">This route has stairs at the footbridge.</p>}
+        </div>
+        <Button variant={mode === 'crisis' ? 'primary' : 'secondary'} size={mode === 'crisis' ? 'lg' : 'md'} onClick={startWalking} disabled={walking}>
+          <Footprints size={16} aria-hidden="true" />
+          {walking ? 'Tracking…' : walked >= shelter.distanceM ? 'Arrived' : "I'm on my way"}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function Checklist() {
+  const checklist = useStore((s) => s.checklist)
+  const toggle = useStore((s) => s.toggleCheck)
+  const { elderly } = useNeeds()
+  const done = CHECKLIST.filter((c) => checklist[c.id]).length
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-3">
+        <Meter value={done} max={CHECKLIST.length} label="Checklist progress" />
+        <span className="shrink-0 font-mono text-sm tnum">
+          {done} of {CHECKLIST.length}
+        </span>
+      </div>
+      <ul className="grid gap-x-6 @lg:grid-cols-2">
+        {CHECKLIST.map((c) => {
+          const on = !!checklist[c.id]
+          return (
+            <li key={c.id}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => toggle(c.id)}
+                className="flex w-full items-center gap-3 rounded-md py-2 text-left text-sm transition-colors hover:bg-subtle"
+              >
+                <span className={`flex size-5 shrink-0 items-center justify-center rounded-[5px] border ${on ? 'border-primary bg-primary text-on-primary' : 'border-line-strong'}`}>
+                  {on && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+                </span>
+                <span className={on ? 'text-muted line-through' : ''}>{elderly ? c.simple : c.label}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function Transport() {
+  const [requested, setRequested] = useState<number | null>(null)
+  const { wheelchair } = useNeeds()
+  return (
+    <div>
+      <p className="font-medium">Wheelchair-accessible van</p>
+      <p className="text-sm text-muted">Free during alerts. Pickup in about 15 minutes.</p>
+      {wheelchair && <p className="mt-1 text-[13px] text-primary">Recommended for you.</p>}
+      {requested ? (
+        <p className="mt-3 inline-flex items-center gap-1.5 text-sm text-safe">
+          <CircleCheck size={16} aria-hidden="true" /> Pickup requested at {clock(requested)} (simulated)
+        </p>
+      ) : (
+        <Button
+          className="mt-3"
+          onClick={() => {
+            setRequested(Date.now())
+            toast.success('Pickup requested (simulated)', { description: 'The driver will text you before arriving.' })
+          }}
+        >
+          <Bus size={16} aria-hidden="true" /> Request pickup
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function MyLocation() {
+  return (
+    <div className="flex gap-3">
+      <MapPin size={20} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+      <div>
+        <p className="font-medium">
+          {TOWN.ward}, {TOWN.name}
+        </p>
+        <p className="text-sm text-muted">
+          {TOWN.distanceFromCoastKm} km from the coast · {TOWN.zone}
+        </p>
+        <p className="mt-2 text-[13px] text-muted">Your location is shared only when you send an SOS.</p>
+      </div>
+    </div>
+  )
+}
+
+const STATUS: Record<FamilyStatus, { label: string; tone: 'safe' | 'warn' | 'danger' | 'neutral' }> = {
+  safe: { label: 'Safe', tone: 'safe' },
+  no_response: { label: 'No reply', tone: 'warn' },
+  needs_help: { label: 'Needs help', tone: 'danger' },
+  on_the_way: { label: 'On the way', tone: 'neutral' },
+}
+
+function Family() {
+  const { deaf } = useNeeds()
+  const record = useStore((s) => s.record)
+  const selected = useStore((s) => s.selectedShelter)
+  const shelter = SHELTERS.find((s) => s.id === selected) ?? SHELTERS[0]
+  return (
+    <div onClickCapture={() => record('family')}>
+      {FAMILY.map((f) => {
+        const st = STATUS[f.status]
+        return (
+          <Row key={f.id}>
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-subtle text-[13px] font-medium" aria-hidden="true">
+                {f.name.slice(0, 1)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-medium">
+                  {f.name} <span className="font-normal text-muted">· {f.relation}</span>
+                </p>
+                <p className="truncate text-[13px] text-muted">
+                  {f.where} · {f.updated}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <Badge tone={st.tone}>{st.label}</Badge>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`${deaf ? 'Text' : 'Message'} ${f.name}`}
+                onClick={() => toast(`Message sent to ${f.name} (simulated)`)}
+              >
+                <MessageSquare size={15} aria-hidden="true" />
+              </Button>
+            </div>
+          </Row>
+        )
+      })}
+      <Button className="mt-3 w-full sm:w-auto" onClick={() => toast.success('Sent to everyone (simulated)', { description: `"I'm safe and going to ${shelter.short}."` })}>
+        <MessageSquare size={15} aria-hidden="true" /> Tell everyone I'm going to {shelter.short}
+      </Button>
+    </div>
+  )
+}
+
+function Contacts() {
+  const { deaf } = useNeeds()
+  return (
+    <div>
+      {CONTACTS.map((c) => (
+        <Row key={c.name}>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">{c.name}</p>
+            <p className="font-mono text-xs text-muted">{c.detail}</p>
+          </div>
+          <div className="flex shrink-0 gap-1">
+            {!deaf && (
+              <Button size="sm" variant="ghost" aria-label={`Call ${c.name}`} onClick={() => toast(`Calling ${c.name} (demo)`)}>
+                <Phone size={15} aria-hidden="true" />
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" aria-label={`Text ${c.name}`} onClick={() => toast(`Text sent to ${c.name} (simulated)`)}>
+              <MessageSquare size={15} aria-hidden="true" />
+            </Button>
+          </div>
+        </Row>
+      ))}
+    </div>
+  )
+}
+
+function Helplines() {
+  const { deaf } = useNeeds()
+  const navigate = useStore((s) => s.navigate)
+  return (
+    <div>
+      <p className="font-mono text-4xl tnum">112</p>
+      <p className="text-sm text-muted">National emergency number</p>
+      {deaf ? (
+        <Button className="mt-3" onClick={() => navigate('emergency_help')}>
+          <MessageSquare size={15} aria-hidden="true" /> Use text SOS instead
+        </Button>
+      ) : (
+        <Button className="mt-3" onClick={() => toast('In a real emergency this calls 112 (demo).')}>
+          <Phone size={15} aria-hidden="true" /> Call 112
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function Neighbours() {
+  return (
+    <div>
+      {NEIGHBOURS.map((n) => (
+        <Row key={n.name}>
+          <div className="min-w-0">
+            <p className="text-sm font-medium">
+              {n.name} <span className="font-normal text-muted">· {n.distance}</span>
+            </p>
+            <p className="text-[13px] text-muted">{n.can}</p>
+          </div>
+          <Button size="sm" onClick={() => toast.success(`Request sent to ${n.name} (simulated)`)}>
+            <HandHelping size={15} aria-hidden="true" /> Ask
+          </Button>
+        </Row>
+      ))}
+    </div>
+  )
+}
+
+function MedicalCard() {
+  const prefs = useStore((s) => s.prefs)
+  const toggleNeed = useStore((s) => s.toggleNeed)
+  const options = [
+    { id: 'wheelchair' as const, label: 'I use a wheelchair' },
+    { id: 'deaf' as const, label: "I'm deaf or hard of hearing" },
+    { id: 'lowvision' as const, label: 'I have low vision' },
+  ]
+  return (
+    <div>
+      <div className="flex gap-6 text-sm">
+        <div>
+          <p className="text-muted">Blood group</p>
+          <p className="font-mono text-lg">O+</p>
+        </div>
+        <div>
+          <p className="text-muted">Allergies</p>
+          <p className="text-lg">None recorded</p>
+        </div>
+      </div>
+      <p className="mt-3 mb-1 text-[13px] text-muted">Saved needs shape every screen Kavach shows you.</p>
+      {options.map((o) => {
+        const on = prefs.needs.includes(o.id)
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="checkbox"
+            aria-checked={on}
+            onClick={() => toggleNeed(o.id)}
+            className="flex w-full items-center gap-3 rounded-md py-1.5 text-left text-sm transition-colors hover:bg-subtle"
+          >
+            <span className={`flex size-5 shrink-0 items-center justify-center rounded-[5px] border ${on ? 'border-primary bg-primary text-on-primary' : 'border-line-strong'}`}>
+              {on && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+            </span>
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function SOS({ size }: { size: Size }) {
+  const { deaf, elderly, profile } = useNeeds()
+  const mode = useStore((s) => s.plan.mode)
+  const sentAt = useStore((s) => s.sosSentAt)
+  const send = useStore((s) => s.sendSOS)
+  const cancel = useStore((s) => s.cancelSOS)
+  const big = mode === 'crisis' || size === 'lg' || size === 'xl' || size === 'full'
+  const label = elderly ? 'Press for help' : deaf ? 'Send text SOS' : 'Send SOS'
+  if (sentAt) {
+    return (
+      <div>
+        <p className="inline-flex items-center gap-2 text-lg font-semibold text-safe">
+          <CircleCheck size={22} aria-hidden="true" /> SOS sent at {clock(sentAt)}
+        </p>
+        <p className="mt-1 text-sm text-muted">Your location went to ward volunteer Priya and the control room (simulated). Help usually arrives in 20 to 40 minutes.</p>
+        <Button size="sm" variant="ghost" className="mt-3" onClick={cancel}>
+          Cancel SOS
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <Button variant="danger" size={big ? 'xl' : 'lg'} className={`w-full ${big ? 'h-20' : ''}`} onClick={send}>
+        <Siren size={big ? 28 : 18} aria-hidden="true" /> {label}
+      </Button>
+      <p className="mt-2 text-[13px] text-muted">
+        {deaf ? 'Sends a text with your location. No call needed.' : 'Sends your location to the ward volunteer and the control room.'}
+        {profile === 'motor' && (
+          <>
+            {' '}
+            Or press <kbd className="rounded border border-line px-1 font-mono text-xs">S</kbd>.
+          </>
+        )}
+      </p>
+    </div>
+  )
+}
+
+function Medicines() {
+  return (
+    <div>
+      {MEDICINES.map((m) => {
+        const low = m.perDay > 0 && m.left / m.perDay < 3
+        return (
+          <Row key={m.name}>
+            <span className="inline-flex min-w-0 items-center gap-2 text-sm">
+              <Pill size={15} className="shrink-0 text-muted" aria-hidden="true" />
+              <span>{m.name}</span>
+            </span>
+            {m.perDay === 0 ? <Badge>{m.note}</Badge> : <Badge tone={low ? 'danger' : 'neutral'}>{low ? `${m.left} days, refill soon` : `${m.left} days left`}</Badge>}
+          </Row>
+        )
+      })}
+    </div>
+  )
+}
+
+function Kit() {
+  return (
+    <ul>
+      {KIT.map((k) => (
+        <li key={k.label} className="flex items-center gap-2 py-1.5 text-sm">
+          {k.ok ? <Check size={15} className="text-safe" aria-hidden="true" /> : <X size={15} className="text-danger-text" aria-hidden="true" />}
+          <span className={k.ok ? '' : 'text-danger-text'}>{k.label}</span>
+          <span className="sr-only">{k.ok ? 'packed' : 'missing'}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function PowerWater() {
+  const mode = useStore((s) => s.plan.mode)
+  const crisis = mode === 'crisis'
+  return (
+    <div>
+      <Row>
+        <span className="inline-flex items-center gap-2 text-sm">
+          <Zap size={15} className="text-muted" aria-hidden="true" /> Power
+        </span>
+        <Badge tone={crisis ? 'warn' : 'safe'}>{crisis ? 'May be cut at 6 PM' : 'On'}</Badge>
+      </Row>
+      <Row>
+        <span className="inline-flex items-center gap-2 text-sm">
+          <Droplet size={15} className="text-muted" aria-hidden="true" /> Water supply
+        </span>
+        <Badge tone={crisis ? 'warn' : 'safe'}>{crisis ? 'Store water now' : 'Normal'}</Badge>
+      </Row>
+    </div>
+  )
+}
+
+function DeviceStatus() {
+  const [battery, setBattery] = useState<number | null>(null)
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  useEffect(() => {
+    const nav = navigator as Navigator & { getBattery?: () => Promise<{ level: number }> }
+    nav.getBattery?.().then((b) => setBattery(Math.round(b.level * 100))).catch(() => undefined)
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
+  }, [])
+  return (
+    <div>
+      <Row>
+        <span className="inline-flex items-center gap-2 text-sm">
+          <BatteryMedium size={15} className="text-muted" aria-hidden="true" /> Battery
+        </span>
+        <span className="font-mono text-sm tnum">{battery ?? 82}%</span>
+      </Row>
+      <Row>
+        <span className="inline-flex items-center gap-2 text-sm">
+          <Wifi size={15} className="text-muted" aria-hidden="true" /> Network
+        </span>
+        <Badge tone={online ? 'safe' : 'warn'}>{online ? 'Online' : 'Offline, still works'}</Badge>
+      </Row>
+    </div>
+  )
+}
+
+function LocalUpdates() {
+  return (
+    <div>
+      {LOCAL_UPDATES.map((u) => (
+        <div key={u.time} className="flex gap-3 border-b border-line py-2.5 text-sm last:border-b-0">
+          <span className="w-16 shrink-0 font-mono text-xs text-muted tnum">{u.time}</span>
+          <span>{u.text}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function PastAlerts() {
+  return (
+    <div>
+      {PAST_ALERTS.map((a) => (
+        <Row key={a.date}>
+          <span className="flex min-w-0 gap-3 text-sm">
+            <span className="w-12 shrink-0 font-mono text-xs leading-5 text-muted">{a.date}</span>
+            <span className="truncate">{a.text}</span>
+          </span>
+          <Badge tone={a.level === 'Orange' ? 'warn' : 'neutral'}>{a.level}</Badge>
+        </Row>
+      ))}
+    </div>
+  )
+}
+
+/* ---------- Crisis ---------- */
+
+function Countdown({ to }: { to: number }) {
+  const now = useNow(1000)
+  const left = Math.max(0, to - now)
+  const h = Math.floor(left / 3_600_000)
+  const m = Math.floor((left % 3_600_000) / 60_000)
+  const s = Math.floor((left % 60_000) / 1000)
+  const parts = [
+    { v: h, l: 'Hours' },
+    { v: m, l: 'Minutes' },
+    { v: s, l: 'Seconds' },
+  ]
+  return (
+    <div className="flex gap-5 sm:gap-8" role="timer" aria-label={`Landfall in ${h} hours ${m} minutes`}>
+      {parts.map((p) => (
+        <div key={p.l}>
+          <div className="font-mono text-5xl leading-none font-light tnum sm:text-7xl">{String(p.v).padStart(2, '0')}</div>
+          <div className="mt-2 text-xs text-muted">{p.l}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function CrisisAlert() {
+  const { deaf, lowvision, elderly } = useNeeds()
+  const alert = useStore((s) => s.alert)
+  const plan = useStore((s) => s.plan)
+  const [fallback] = useState(() => Date.now() + 40 * 60_000)
+  const landfall = alert.active ? alert.landfallAt : fallback
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+      <div>
+        <Badge tone="danger" className="kavach-pulse">
+          <Siren size={13} aria-hidden="true" /> Cyclone warning · {CYCLONE.severity}
+        </Badge>
+        <h3 className="mt-3 text-2xl font-semibold">{CYCLONE.name}</h3>
+        <p className="mt-1 max-w-xl text-base text-muted">
+          {elderly ? 'A big storm is coming. Leave your house now.' : `Landfall expected near the ${TOWN.name} coast. Winds up to ${CYCLONE.windKmh} km/h. Leave by ${CYCLONE.leaveBy}.`}
+        </p>
+        {(lowvision || elderly) && (
+          <Button className="mt-3" onClick={() => speak(`${plan.headline}. ${plan.sub}`)}>
+            <Volume2 size={16} aria-hidden="true" /> Read aloud
+          </Button>
+        )}
+      </div>
+      <div>
+        <p className="mb-2 text-sm text-muted">Landfall in</p>
+        <Countdown to={landfall} />
+      </div>
+      {deaf && (
+        <div className="lg:col-span-2">
+          <div className="flex aspect-video max-h-56 w-full max-w-md flex-col items-center justify-center gap-2 rounded-lg border border-line bg-subtle text-center">
+            <Video size={28} className="text-muted" aria-hidden="true" />
+            <p className="text-sm font-medium">Sign-language warning video</p>
+            <p className="px-6 text-xs text-muted">Slot for the official Indian Sign Language bulletin (demo placeholder).</p>
+          </div>
+          <p className="mt-2 max-w-md rounded-md bg-surface px-3 py-2 font-mono text-sm" aria-live="polite">
+            Captions: Cyclone warning. Leave now. Go to {plan.sub.match(/Go to ([^,]+)/)?.[1] ?? 'the shelter'}.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DoThisNow() {
+  const { elderly, lowvision } = useNeeds()
+  const plan = useStore((s) => s.plan)
+  const done = useStore((s) => s.doneItems)
+  const markDone = useStore((s) => s.markDone)
+  const nextStep = useStore((s) => s.nextStep)
+  const key = plan.intent === 'emergency_help' ? 'emergency_help' : 'cyclone_evacuation'
+  const items = DO_THIS_NOW[key]
+  const readAll = () => speak(items.map((x, i) => `${i + 1}. ${elderly ? x.simple : x.text}.`).join(' '))
+
+  if (elderly) {
+    const i = items.findIndex((_, idx) => !done.includes(idx))
+    const cur = i === -1 ? null : items[i]
+    return (
+      <div>
+        {cur ? (
+          <>
+            <p className="text-sm text-muted">
+              Step {i + 1} of {items.length}
+            </p>
+            <p className="mt-2 text-3xl font-semibold">{cur.simple}</p>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Button variant="primary" size="xl" onClick={() => markDone(i)}>
+                <Check size={24} aria-hidden="true" /> Done
+              </Button>
+              <Button size="xl" onClick={() => speak(cur.simple)}>
+                <Volume2 size={24} aria-hidden="true" /> Read
+              </Button>
+            </div>
+          </>
+        ) : (
+          <p className="text-2xl font-semibold text-safe">All done. Go to the shelter now.</p>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <ol className="space-y-2">
+        {items.map((x, i) => {
+          const on = done.includes(i)
+          return (
+            <li key={x.text}>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                onClick={() => markDone(i)}
+                className={`flex w-full items-center gap-4 rounded-lg border border-line px-4 py-3 text-left transition-colors hover:bg-subtle ${lowvision ? 'text-2xl' : 'text-lg'}`}
+              >
+                <span className={`flex size-8 shrink-0 items-center justify-center rounded-full font-mono text-sm ${on ? 'bg-safe text-white' : 'bg-subtle'}`}>
+                  {on ? <Check size={16} strokeWidth={3} aria-hidden="true" /> : i + 1}
+                </span>
+                <span className={on ? 'text-muted line-through' : 'font-medium'}>{x.text}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button variant="primary" size="lg" onClick={nextStep}>
+          Next step
+        </Button>
+        <Button size="lg" onClick={readAll}>
+          <Volume2 size={16} aria-hidden="true" /> Read aloud
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function WidgetBody({ id, size }: { id: WidgetId; size: Size }) {
+  switch (id) {
+    case 'ready_score':
+      return <ReadyScore />
+    case 'alerts':
+      return <Alerts />
+    case 'weather':
+      return <Weather />
+    case 'shelters':
+      return <Shelters size={size} />
+    case 'route_map':
+      return <RouteMap />
+    case 'checklist':
+      return <Checklist />
+    case 'transport':
+      return <Transport />
+    case 'my_location':
+      return <MyLocation />
+    case 'family':
+      return <Family />
+    case 'contacts':
+      return <Contacts />
+    case 'helplines':
+      return <Helplines />
+    case 'neighbours':
+      return <Neighbours />
+    case 'medical_card':
+      return <MedicalCard />
+    case 'sos':
+      return <SOS size={size} />
+    case 'medicines':
+      return <Medicines />
+    case 'kit':
+      return <Kit />
+    case 'power_water':
+      return <PowerWater />
+    case 'device_status':
+      return <DeviceStatus />
+    case 'local_updates':
+      return <LocalUpdates />
+    case 'past_alerts':
+      return <PastAlerts />
+    case 'crisis_alert':
+      return <CrisisAlert />
+    case 'do_this_now':
+      return <DoThisNow />
+  }
+}
