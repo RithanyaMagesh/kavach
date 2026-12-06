@@ -6,6 +6,7 @@ import { detectIntent, INTENT_LABEL } from './engine/intent'
 import { buildPlan } from './engine/planner'
 import type {
   AccessibilityNeeds,
+  ConnectionStatus,
   ContrastMode,
   DeviceClass,
   IntentId,
@@ -16,8 +17,12 @@ import type {
   PlanSource,
   Prefs,
   ProfileId,
+  ServerAlert,
+  SosRecord,
   WidgetId,
 } from './engine/types'
+import { cancelSosRemote, checkinShelterRemote, fetchState, flushSosQueue, hasBackend, submitSos } from './lib/api'
+import type { RemoteShelter } from './lib/api'
 import { prefersReducedMotion, siren, speak, vibrate } from './lib/senses'
 
 export interface HistoryItem {
@@ -40,6 +45,7 @@ interface Store {
   profile: ProfileId
   contrast: ContrastMode
   blueprintEnabled: boolean
+  demoBarOpen: boolean
   prefs: Prefs
   checklist: Record<string, boolean>
   alert: AlertState
@@ -51,7 +57,9 @@ interface Store {
   currentStep: number
   doneItems: number[]
   sosSentAt: number | null
+  sosRecord: SosRecord | null
   selectedShelter: string
+  liveShelters: Record<string, { occupied: number; open: boolean; note?: string }>
   walkedM: number
   walking: boolean
   interactions: InteractionEvent[]
@@ -61,6 +69,8 @@ interface Store {
   aiStatus: 'off' | 'idle' | 'thinking'
   checkedAt: number
   announcement: string
+  connectionStatus: ConnectionStatus
+  serverOffset: number
 
   runQuery: (q: string) => void
   navigate: (intent: IntentId, source?: PlanSource) => void
@@ -70,6 +80,7 @@ interface Store {
   setProfile: (p: ProfileId) => void
   setContrast: (c: ContrastMode) => void
   setBlueprintEnabled: (on: boolean) => void
+  toggleDemoBar: () => void
   setWidth: (w: number) => void
   toggleCheck: (id: string) => void
   pin: (id: WidgetId) => void
@@ -81,6 +92,7 @@ interface Store {
   dismissInferred: () => void
   sendSOS: () => void
   cancelSOS: () => void
+  checkinShelter: (id: string) => void
   nextStep: () => void
   setStep: (i: number) => void
   markDone: (i: number) => void
@@ -90,6 +102,9 @@ interface Store {
   replayBlueprint: () => void
   setInspector: (open: boolean) => void
   closeDeafOverlay: () => void
+  setConnectionStatus: (status: ConnectionStatus) => void
+  syncFromServer: () => Promise<void>
+  applyServerEvent: (event: string, data: unknown) => void
 }
 
 const STORAGE_KEY = 'kavach:v1'
@@ -183,7 +198,7 @@ const initialWidth = typeof window === 'undefined' ? 1440 : window.innerWidth
 const initialPrefs: Prefs = { pinned: [], hidden: {}, ratings: [], needs: [], ...saved.prefs }
 const initialProfile: ProfileId = saved.profile ?? 'default'
 const initialContrast: ContrastMode = saved.contrast ?? 'auto'
-const initialBlueprintEnabled = saved.blueprintEnabled ?? true
+const initialBlueprintEnabled = saved.blueprintEnabled ?? false
 const initialChecklist = { ...CHECKLIST_DEFAULT, ...saved.checklist }
 const initialAlert: AlertState = { active: false, issuedAt: 0, landfallAt: 0 }
 
@@ -253,6 +268,7 @@ export const useStore = create<Store>((set, get) => {
     profile: initialProfile,
     contrast: initialContrast,
     blueprintEnabled: initialBlueprintEnabled,
+    demoBarOpen: true,
     prefs: initialPrefs,
     checklist: initialChecklist,
     alert: initialAlert,
@@ -264,7 +280,9 @@ export const useStore = create<Store>((set, get) => {
     currentStep: 0,
     doneItems: [],
     sosSentAt: null,
+    sosRecord: null,
     selectedShelter: recommendedShelter(needsOf(initialProfile, initialPrefs)).id,
+    liveShelters: {},
     walkedM: 0,
     walking: false,
     interactions: [],
@@ -274,6 +292,8 @@ export const useStore = create<Store>((set, get) => {
     aiStatus: aiEnabled ? 'idle' : 'off',
     checkedAt: Date.now(),
     announcement: '',
+    connectionStatus: hasBackend ? 'connecting' : 'local',
+    serverOffset: 0,
 
     runQuery: (q) => {
       const text = q.trim()
@@ -344,6 +364,8 @@ export const useStore = create<Store>((set, get) => {
       set({ blueprintEnabled })
       persist()
     },
+
+    toggleDemoBar: () => set({ demoBarOpen: !get().demoBarOpen }),
 
     setWidth: (w) => {
       const s = get()
@@ -454,17 +476,73 @@ export const useStore = create<Store>((set, get) => {
     dismissInferred: () => set({ inferred: null, interactions: [], inferredCooldown: Date.now() + 120_000 }),
 
     sendSOS: () => {
-      set({ sosSentAt: Date.now(), announcement: 'SOS sent with your location to ward volunteer Priya and the control room.' })
+      const now = Date.now()
+      const s = get()
+      const needs = accessibilityNeedsOf(s.profile, s.prefs)
+      const idempotencyKey = `sos-${now}-${Math.random().toString(36).slice(2, 8)}`
+      set({
+        sosSentAt: now,
+        sosRecord: hasBackend
+          ? {
+              id: 'pending',
+              clientId: '',
+              idempotencyKey,
+              status: 'queued',
+              needs,
+              shelterId: s.selectedShelter,
+              message: null,
+              createdAt: now,
+              updatedAt: now,
+            }
+          : null,
+        announcement: 'SOS sent with your location to ward volunteer Priya and the control room.',
+      })
       vibrate([200])
       toast.success('SOS sent with your location (simulated)', { description: 'Ward volunteer Priya and the control room were notified.' })
-      const s = get()
       if (s.plan.intent === 'emergency_help') get().replan('rules')
+      if (hasBackend) {
+        submitSos({ idempotencyKey, needs, shelterId: s.selectedShelter, createdAt: now }).then((rec) => {
+          if (rec) set({ sosRecord: rec })
+        })
+      }
     },
 
     cancelSOS: () => {
-      set({ sosSentAt: null, announcement: 'SOS cancelled.' })
+      const rec = get().sosRecord
+      set({ sosSentAt: null, sosRecord: null, announcement: 'SOS cancelled.' })
       toast('SOS cancelled')
       if (get().plan.intent === 'emergency_help') get().replan('rules')
+      if (rec && rec.id !== 'pending') {
+        cancelSosRemote(rec.id)
+      }
+    },
+
+    checkinShelter: (id) => {
+      const s = get()
+      const base = SHELTERS.find((x) => x.id === id)
+      const cur = s.liveShelters[id]
+      if (base) {
+        const occupied = Math.min(base.capacity, (cur?.occupied ?? base.occupied) + 1)
+        set({
+          liveShelters: {
+            ...s.liveShelters,
+            [id]: { occupied, open: occupied < base.capacity, note: occupied >= base.capacity ? 'Full' : cur?.note ?? base.note },
+          },
+        })
+      }
+      toast.success('Checked in at shelter (simulated)')
+      if (hasBackend) {
+        checkinShelterRemote(id).then((remote) => {
+          if (remote) {
+            set({
+              liveShelters: {
+                ...get().liveShelters,
+                [remote.id]: { occupied: remote.occupied, open: remote.open, note: remote.note },
+              },
+            })
+          }
+        })
+      }
     },
 
     nextStep: () => {
@@ -518,6 +596,74 @@ export const useStore = create<Store>((set, get) => {
 
     setInspector: (open) => set({ inspectorOpen: open }),
     closeDeafOverlay: () => set({ deafOverlay: false }),
+    setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
+
+    syncFromServer: async () => {
+      const state = await fetchState()
+      if (!state) return
+      const offset = state.serverNow - Date.now()
+      const liveShelters: Record<string, { occupied: number; open: boolean; note?: string }> = {}
+      for (const sh of state.shelters) {
+        liveShelters[sh.id] = { occupied: sh.occupied, open: sh.open, note: sh.note }
+      }
+      const prevActive = get().alert.active
+      const alertState = state.activeAlert?.active
+        ? { active: true, issuedAt: state.activeAlert.issuedAt, landfallAt: state.activeAlert.landfallAt }
+        : { active: false, issuedAt: 0, landfallAt: 0 }
+      set({ serverOffset: offset, liveShelters, alert: alertState, checkedAt: Date.now() })
+      if (!prevActive && alertState.active) {
+        apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
+        announceCrisis()
+      } else if (prevActive && !alertState.active) {
+        set({ deafOverlay: false })
+        apply(build('home', 'nav'), { blueprint: true })
+      }
+      const flushed = await flushSosQueue()
+      if (flushed) set({ sosRecord: flushed })
+    },
+
+    applyServerEvent: (event, data) => {
+      if (event === 'connected') {
+        const d = data as { serverNow?: number } | null
+        if (d?.serverNow) set({ serverOffset: d.serverNow - Date.now() })
+        get().syncFromServer()
+      } else if (event === 'alert.issued') {
+        const d = data as { alert?: ServerAlert; serverNow?: number } | null
+        if (!d?.alert) return
+        set({
+          serverOffset: d.serverNow ? d.serverNow - Date.now() : get().serverOffset,
+          alert: { active: true, issuedAt: d.alert.issuedAt, landfallAt: d.alert.landfallAt },
+          sosSentAt: null,
+          walkedM: 0,
+          walking: false,
+          inferred: null,
+          checkedAt: Date.now(),
+        })
+        apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
+        announceCrisis()
+      } else if (event === 'alert.ended') {
+        set({ alert: { active: false, issuedAt: 0, landfallAt: 0 }, deafOverlay: false, sosSentAt: null, sosRecord: null })
+        apply(build('home', 'nav'), { blueprint: true })
+        toast('Alert ended by control room')
+      } else if (event === 'sos.created' || event === 'sos.updated') {
+        const rec = data as SosRecord | null
+        if (rec) {
+          set({ sosRecord: rec, sosSentAt: rec.status === 'cancelled' ? null : rec.createdAt })
+        }
+      } else if (event === 'shelter.updated') {
+        const sh = data as RemoteShelter | null
+        if (sh) {
+          set({
+            liveShelters: {
+              ...get().liveShelters,
+              [sh.id]: { occupied: sh.occupied, open: sh.open, note: sh.note },
+            },
+          })
+        }
+      } else if (event === 'state.reset' || event === 'sync.required') {
+        get().syncFromServer()
+      }
+    },
   }
 })
 

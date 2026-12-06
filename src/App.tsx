@@ -3,6 +3,9 @@ import { useEffect } from 'react'
 import { Toaster } from 'sonner'
 import { Dashboard } from './components/Dashboard'
 import { DeafOverlay, InferredCard, Inspector, MobileNav, PlanHeader, Sidebar, StickySOS, TopBar } from './components/Shell'
+import { hasBackend } from './lib/api'
+import { unlockAudio } from './lib/senses'
+import { connectStream } from './lib/stream'
 import { accessibilityNeedsOf, useStore } from './store'
 
 export default function App() {
@@ -29,6 +32,29 @@ export default function App() {
   }, [mode, profile, contrast, needs.lowVision, needs.wheelchair, needs.deaf, needs.elderly, headline])
 
   useEffect(() => {
+    if (!hasBackend) return
+    const { syncFromServer, applyServerEvent, setConnectionStatus } = useStore.getState()
+    syncFromServer()
+    const stop = connectStream(applyServerEvent, setConnectionStatus)
+    const onOnline = () => syncFromServer()
+    window.addEventListener('online', onOnline)
+    return () => {
+      stop()
+      window.removeEventListener('online', onOnline)
+    }
+  }, [])
+
+  useEffect(() => {
+    const unlock = () => unlockAudio()
+    window.addEventListener('pointerdown', unlock, { once: true })
+    window.addEventListener('keydown', unlock, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
+
+  useEffect(() => {
     let t: ReturnType<typeof setTimeout>
     const onResize = () => {
       clearTimeout(t)
@@ -47,7 +73,10 @@ export default function App() {
       const typing = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
       const s = useStore.getState()
-      if (e.key === '/') {
+      if (e.key === 'D' && e.shiftKey) {
+        e.preventDefault()
+        s.toggleDemoBar()
+      } else if (e.key === '/') {
         e.preventDefault()
         document.getElementById('command-input')?.focus()
       } else if ((e.key === 's' || e.key === 'S') && s.plan.mode === 'crisis' && !s.sosSentAt) {

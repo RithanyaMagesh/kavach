@@ -366,60 +366,78 @@ export function TopBar() {
   const prefs = useStore((s) => s.prefs)
   const contrast = useStore((s) => s.contrast)
   const setContrast = useStore((s) => s.setContrast)
+  const blueprintEnabled = useStore((s) => s.blueprintEnabled)
+  const setBlueprintEnabled = useStore((s) => s.setBlueprintEnabled)
+  const demoBarOpen = useStore((s) => s.demoBarOpen)
+  const connectionStatus = useStore((s) => s.connectionStatus)
   const mode = useStore((s) => s.plan.mode)
   const needs = accessibilityNeedsOf(profile, prefs)
+  const connLabel =
+    connectionStatus === 'live'
+      ? 'Live'
+      : connectionStatus === 'connecting'
+        ? 'Connecting'
+        : connectionStatus === 'offline'
+          ? 'Offline queue active'
+          : 'Local offline mode'
   return (
     <header className="sticky top-0 z-20 border-b border-line bg-bg">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="lg:hidden">
-            <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
-          </span>
-          <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
-          <span className="truncate">
-            Demo controls · Alerts checked {clock(checkedAt)} · Works offline
-          </span>
+      {demoBarOpen && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="lg:hidden">
+              <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
+            </span>
+            <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
+            <span className="truncate">
+              Demo controls · {connLabel} · Checked {clock(checkedAt)}
+            </span>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+            {mode === 'crisis' && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-pressed={contrast === 'daylight'}
+                onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
+              >
+                <Sun size={15} aria-hidden="true" />
+                <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" aria-pressed={blueprintEnabled} onClick={() => setBlueprintEnabled(!blueprintEnabled)}>
+              <Layers size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Blueprint {blueprintEnabled ? 'on' : 'off'}</span>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setInspector(!inspectorOpen)} aria-pressed={inspectorOpen}>
+              <Braces size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Layout plan</span>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={runAxe}>
+              <Accessibility size={15} aria-hidden="true" />
+              <span className="hidden sm:inline">Accessibility check</span>
+            </Button>
+            {alert.active ? (
+              <Button size="sm" onClick={endAlert}>
+                End alert (demo)
+              </Button>
+            ) : (
+              <Button size="sm" variant="outline-danger" onClick={fireAlert}>
+                <Siren size={15} aria-hidden="true" />
+                <span className="hidden sm:inline">Simulate cyclone alert</span>
+                <span className="sm:hidden">Alert</span>
+              </Button>
+            )}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {mode === 'crisis' && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-pressed={contrast === 'daylight'}
-              onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
-            >
-              <Sun size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => setInspector(!inspectorOpen)} aria-pressed={inspectorOpen}>
-            <Braces size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Layout plan</span>
-          </Button>
-          <Button size="sm" variant="ghost" onClick={runAxe}>
-            <Accessibility size={15} aria-hidden="true" />
-            <span className="hidden sm:inline">Accessibility check</span>
-          </Button>
-          {alert.active ? (
-            <Button size="sm" onClick={endAlert}>
-              End alert (demo)
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline-danger" onClick={fireAlert}>
-              <Siren size={15} aria-hidden="true" />
-              <span className="hidden sm:inline">Simulate cyclone alert</span>
-              <span className="sm:hidden">Alert</span>
-            </Button>
-          )}
-        </div>
-      </div>
+      )}
       <div className="flex flex-col gap-3 px-4 py-3 sm:px-6 md:flex-row md:items-start">
         <CommandBar />
         <ProfilePicker />
       </div>
       {needs.wheelchair && (
         <p className="px-4 pb-2 text-xs text-muted sm:px-6">
-          Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS
+          Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS, <kbd className="font-mono">Shift+D</kbd> demo bar
         </p>
       )}
     </header>

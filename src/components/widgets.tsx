@@ -192,24 +192,30 @@ function Shelters({ size }: { size: Size }) {
   const { needs, deaf, wheelchair, elderly } = useNeeds()
   const mode = useStore((s) => s.plan.mode)
   const selected = useStore((s) => s.selectedShelter)
+  const liveShelters = useStore((s) => s.liveShelters)
   const selectShelter = useStore((s) => s.selectShelter)
+  const checkinShelter = useStore((s) => s.checkinShelter)
   const record = useStore((s) => s.record)
   const list = useMemo(() => {
-    const open = matchingShelters(needs)
+    const merge = (s: Shelter): Shelter => {
+      const live = liveShelters[s.id]
+      return live ? { ...s, occupied: live.occupied, open: live.open, note: live.note ?? s.note } : s
+    }
+    const open = matchingShelters(needs).map(merge).filter((s) => s.open)
     if (mode === 'crisis') {
       const sel = open.find((s) => s.id === selected)
       const ordered = sel ? [sel, ...open.filter((s) => s !== sel)] : open
       return ordered.slice(0, size === 'sm' || size === 'md' ? 2 : 4)
     }
-    const closed = SHELTERS.filter((s) => !open.includes(s) && (!wheelchair || s.stepFree))
+    const closed = SHELTERS.map(merge).filter((s) => !open.some((o) => o.id === s.id) && (!wheelchair || s.stepFree))
     return [...open, ...closed].slice(0, size === 'sm' || size === 'md' ? 3 : 5)
-  }, [needs, mode, size, wheelchair, selected])
+  }, [needs, mode, size, wheelchair, selected, liveShelters])
   return (
     <div>
       {wheelchair && <p className="mb-2 text-[13px] text-muted">Only step-free shelters are listed.</p>}
       {list.map((s) => {
         const isSel = s.id === selected
-        const space = s.capacity - s.occupied
+        const space = Math.max(0, s.capacity - s.occupied)
         return (
           <Row key={s.id}>
             <div className="min-w-0">
@@ -224,17 +230,24 @@ function Shelters({ size }: { size: Size }) {
               {!elderly && <ShelterBadges s={s} deaf={deaf} />}
             </div>
             {s.open && (
-              <Button
-                size={mode === 'crisis' && isSel ? 'lg' : 'sm'}
-                variant={isSel ? 'primary' : 'secondary'}
-                onClick={() => {
-                  record('shelters')
-                  selectShelter(s.id)
-                  document.getElementById('widget-route_map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-                }}
-              >
-                {mode === 'crisis' && isSel ? 'Go here' : 'Route'}
-              </Button>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {mode === 'crisis' && isSel && (
+                  <Button size="sm" variant="secondary" onClick={() => checkinShelter(s.id)}>
+                    Check in
+                  </Button>
+                )}
+                <Button
+                  size={mode === 'crisis' && isSel ? 'lg' : 'sm'}
+                  variant={isSel ? 'primary' : 'secondary'}
+                  onClick={() => {
+                    record('shelters', s.id)
+                    selectShelter(s.id)
+                    document.getElementById('widget-route_map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                  }}
+                >
+                  {mode === 'crisis' && isSel ? 'Go here' : 'Route'}
+                </Button>
+              </div>
             )}
           </Row>
         )
@@ -600,16 +613,21 @@ function SOS({ size }: { size: Size }) {
   const { deaf, elderly, profile } = useNeeds()
   const mode = useStore((s) => s.plan.mode)
   const sentAt = useStore((s) => s.sosSentAt)
+  const sosRecord = useStore((s) => s.sosRecord)
   const send = useStore((s) => s.sendSOS)
   const cancel = useStore((s) => s.cancelSOS)
   const big = mode === 'crisis' || size === 'lg' || size === 'xl' || size === 'full'
   const label = elderly ? 'Press for help' : deaf ? 'Send text SOS' : 'Send SOS'
   if (sentAt) {
+    const st = sosRecord?.status
     return (
       <div>
-        <p className="inline-flex items-center gap-2 text-lg font-semibold text-safe">
-          <CircleCheck size={22} aria-hidden="true" /> SOS sent at {clock(sentAt)}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="inline-flex items-center gap-2 text-lg font-semibold text-safe">
+            <CircleCheck size={22} aria-hidden="true" /> SOS sent at {clock(sentAt)}
+          </p>
+          {st && <Badge tone={st === 'resolved' ? 'safe' : st === 'dispatched' || st === 'acknowledged' ? 'warn' : 'neutral'}>{st}</Badge>}
+        </div>
         <p className="mt-1 text-sm text-muted">Your location went to ward volunteer Priya and the control room (simulated). Help usually arrives in 20 to 40 minutes.</p>
         <Button size="sm" variant="ghost" className="mt-3" onClick={cancel}>
           Cancel SOS
@@ -755,7 +773,8 @@ function PastAlerts() {
 
 function Countdown({ to }: { to: number }) {
   const now = useNow(1000)
-  const left = Math.max(0, to - now)
+  const serverOffset = useStore((s) => s.serverOffset)
+  const left = Math.max(0, to - (now + serverOffset))
   const h = Math.floor(left / 3_600_000)
   const m = Math.floor((left % 3_600_000) / 60_000)
   const s = Math.floor((left % 60_000) / 1000)

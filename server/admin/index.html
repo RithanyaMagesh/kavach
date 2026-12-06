@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kavach · Control Room (Simulated)</title>
+    <style>
+      :root {
+        --bg: #f5f3ee;
+        --surface: #ffffff;
+        --subtle: #efece5;
+        --border: #e7e3da;
+        --ink: #1a1a1a;
+        --muted: #6b6760;
+        --primary: #1f4d3a;
+        --danger: #c8323a;
+        --warn: #b45309;
+        --safe: #166534;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        font-size: 15px;
+        line-height: 1.5;
+      }
+      .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 64px; }
+      header {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+      }
+      h1 { margin: 0; font-size: 22px; font-weight: 600; }
+      h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+      .muted { color: var(--muted); font-size: 13px; }
+      .mono { font-family: ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; }
+      .grid { display: grid; gap: 16px; margin-top: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+      .row:last-child { border-bottom: 0; }
+      button {
+        height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border);
+        background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer;
+      }
+      button:hover { background: var(--subtle); }
+      button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+      button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+      button:focus-visible, input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+      input {
+        height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border);
+        background: var(--surface); color: var(--ink); font-size: 14px;
+      }
+      .badge {
+        display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 500;
+        background: var(--subtle); color: var(--muted);
+      }
+      .badge.danger { background: #fbeceb; color: var(--danger); }
+      .badge.safe { background: #e8f4ec; color: var(--safe); }
+      .badge.warn { background: #fdf1e2; color: var(--warn); }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <div>
+          <h1>Kavach Control Room</h1>
+          <p class="muted">Kadalpuram, Ward 12 · Simulated emergency orchestration</p>
+        </div>
+        <div class="actions">
+          <span id="conn-badge" class="badge">Disconnected</span>
+          <button id="btn-reset" class="hidden" type="button">Reset demo</button>
+          <button id="btn-logout" class="hidden" type="button">Log out</button>
+        </div>
+      </header>
+
+      <section id="login-card" class="card" style="max-width: 420px; margin-top: 28px;">
+        <h2>Operator sign in</h2>
+        <p class="muted">Enter your ADMIN_TOKEN to manage simulated alerts, SOS dispatch, and shelter occupancy.</p>
+        <form id="login-form" style="display: flex; gap: 8px; margin-top: 12px;">
+          <label for="token-input" class="hidden">Admin token</label>
+          <input id="token-input" type="password" placeholder="ADMIN_TOKEN" required style="flex: 1;" />
+          <button type="submit" class="primary">Sign in</button>
+        </form>
+        <p id="login-error" class="muted" style="color: var(--danger); margin-top: 8px;"></p>
+      </section>
+
+      <main id="dashboard" class="hidden">
+        <div class="grid">
+          <section class="card">
+            <h2>Active cyclone alert</h2>
+            <p id="alert-summary" class="muted">No active alert.</p>
+            <div class="actions" style="margin-top: 12px;">
+              <button id="btn-issue-alert" type="button" class="danger">Issue Cyclone Vela alert</button>
+              <button id="btn-end-alert" type="button" class="hidden">End active alert</button>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2>Live overview</h2>
+            <div class="row"><span>Open SOS requests</span><strong id="stat-sos" class="mono">0</strong></div>
+            <div class="row"><span>Available shelter spaces</span><strong id="stat-spaces" class="mono">0</strong></div>
+          </section>
+        </div>
+
+        <section class="card" style="margin-top: 16px;">
+          <h2>SOS dispatch queue</h2>
+          <div id="sos-list"><p class="muted">No SOS events yet.</p></div>
+        </section>
+
+        <section class="card" style="margin-top: 16px;">
+          <h2>Shelters (Kadalpuram)</h2>
+          <div id="shelter-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id)
+      let activeAlertId = null
+      let es = null
+
+      function el(tag, cls, text) {
+        const node = document.createElement(tag)
+        if (cls) node.className = cls
+        if (text !== undefined) node.textContent = String(text)
+        return node
+      }
+
+      async function api(path, opts = {}) {
+        const res = await fetch(path, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+          ...opts,
+        })
+        if (!res.ok) throw new Error(String(res.status))
+        return res.json()
+      }
+
+      function renderAlert(alert) {
+        activeAlertId = alert ? alert.id : null
+        const summary = $('alert-summary')
+        const issueBtn = $('btn-issue-alert')
+        const endBtn = $('btn-end-alert')
+        if (alert && alert.active) {
+          summary.textContent = `${alert.cycloneName} · ${alert.severity} · Leave by ${alert.leaveBy}`
+          issueBtn.classList.add('hidden')
+          endBtn.classList.remove('hidden')
+        } else {
+          summary.textContent = 'No active alert. Citizens see the calm overview.'
+          issueBtn.classList.remove('hidden')
+          endBtn.classList.add('hidden')
+        }
+      }
+
+      function renderSos(items) {
+        const root = $('sos-list')
+        root.replaceChildren()
+        if (!items.length) {
+          root.appendChild(el('p', 'muted', 'No SOS events yet.'))
+          return
+        }
+        for (const s of items) {
+          const row = el('div', 'row')
+          const info = el('div')
+          const needs = Object.entries(s.needs || {}).filter(([, v]) => v).map(([k]) => k).join(', ')
+          info.appendChild(el('strong', 'mono', s.id.slice(0, 8)))
+          info.appendChild(el('span', 'muted', ` · ${needs || 'default needs'} · ${new Date(s.createdAt).toLocaleTimeString()}`))
+          const right = el('div', 'actions')
+          const tone = s.status === 'resolved' ? 'safe' : s.status === 'dispatched' ? 'warn' : s.status === 'cancelled' ? '' : 'danger'
+          right.appendChild(el('span', `badge ${tone}`, s.status))
+          for (const next of ['dispatched', 'acknowledged', 'resolved']) {
+            if (s.status !== next && s.status !== 'cancelled') {
+              const btn = el('button', '', next)
+              btn.type = 'button'
+              btn.addEventListener('click', async () => {
+                await api(`/api/admin/sos/${s.id}`, { method: 'PATCH', body: JSON.stringify({ status: next }) })
+                await refresh()
+              })
+              right.appendChild(btn)
+            }
+          }
+          row.append(info, right)
+          root.appendChild(row)
+        }
+      }
+
+      function renderShelters(shelters) {
+        const root = $('shelter-list')
+        root.replaceChildren()
+        for (const s of shelters) {
+          const row = el('div', 'row')
+          const info = el('div')
+          info.appendChild(el('strong', '', s.name))
+          info.appendChild(el('div', 'muted mono', `${s.occupied} / ${s.capacity} occupied · ${s.open ? 'Open' : s.note || 'Closed'}`))
+          const right = el('div', 'actions')
+          const addBtn = el('button', '', '+5 occupied')
+          addBtn.type = 'button'
+          addBtn.addEventListener('click', async () => {
+            await api(`/api/admin/shelters/${s.id}`, { method: 'PATCH', body: JSON.stringify({ occupied: s.occupied + 5 }) })
+            await refresh()
+          })
+          const toggleBtn = el('button', '', s.open ? 'Close' : 'Open')
+          toggleBtn.type = 'button'
+          toggleBtn.addEventListener('click', async () => {
+            await api(`/api/admin/shelters/${s.id}`, { method: 'PATCH', body: JSON.stringify({ open: !s.open }) })
+            await refresh()
+          })
+          right.append(addBtn, toggleBtn)
+          row.append(info, right)
+          root.appendChild(row)
+        }
+      }
+
+      async function refresh() {
+        const [state, sos, stats] = await Promise.all([api('/api/state'), api('/api/admin/sos'), api('/api/admin/stats')])
+        renderAlert(state.activeAlert)
+        renderShelters(state.shelters)
+        renderSos(sos.items)
+        $('stat-sos').textContent = String(stats.openSos)
+        $('stat-spaces').textContent = String(stats.availableSpaces)
+      }
+
+      function connectStream() {
+        if (es) es.close()
+        es = new EventSource('/api/stream', { withCredentials: true })
+        es.addEventListener('connected', () => {
+          $('conn-badge').textContent = 'Live'
+          $('conn-badge').className = 'badge safe'
+        })
+        for (const ev of ['alert.issued', 'alert.ended', 'sos.created', 'sos.updated', 'shelter.updated', 'state.reset', 'sync.required']) {
+          es.addEventListener(ev, () => refresh())
+        }
+        es.onerror = () => {
+          $('conn-badge').textContent = 'Reconnecting'
+          $('conn-badge').className = 'badge warn'
+        }
+      }
+
+      async function showDashboard() {
+        $('login-card').classList.add('hidden')
+        $('dashboard').classList.remove('hidden')
+        $('btn-reset').classList.remove('hidden')
+        $('btn-logout').classList.remove('hidden')
+        await refresh()
+        connectStream()
+      }
+
+      $('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault()
+        $('login-error').textContent = ''
+        try {
+          await api('/api/admin/login', { method: 'POST', body: JSON.stringify({ token: $('token-input').value }) })
+          await showDashboard()
+        } catch {
+          $('login-error').textContent = 'Invalid token.'
+        }
+      })
+
+      $('btn-issue-alert').addEventListener('click', async () => {
+        await api('/api/admin/alerts', { method: 'POST', body: JSON.stringify({}) })
+        await refresh()
+      })
+
+      $('btn-end-alert').addEventListener('click', async () => {
+        if (!activeAlertId) return
+        await api(`/api/admin/alerts/${activeAlertId}/end`, { method: 'POST', body: '{}' })
+        await refresh()
+      })
+
+      $('btn-reset').addEventListener('click', async () => {
+        await api('/api/admin/reset', { method: 'POST', body: '{}' })
+        await refresh()
+      })
+
+      $('btn-logout').addEventListener('click', async () => {
+        await api('/api/admin/logout', { method: 'POST', body: '{}' })
+        location.reload()
+      })
+
+      refresh().then(showDashboard).catch(() => {})
+    </script>
+  </body>
+</html>

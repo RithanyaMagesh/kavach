@@ -101,6 +101,34 @@ export interface InteractionEvent {
   detail?: string
 }
 
+export type ConnectionStatus = 'local' | 'connecting' | 'live' | 'offline'
+
+export interface ServerAlert {
+  id: string
+  cycloneName: string
+  severity: string
+  windKmh: number
+  leaveBy: string
+  issuedAt: number
+  landfallAt: number
+  active: boolean
+  endedAt: number | null
+}
+
+export type SosStatus = 'queued' | 'received' | 'dispatched' | 'acknowledged' | 'resolved' | 'cancelled'
+
+export interface SosRecord {
+  id: string
+  clientId: string
+  idempotencyKey: string
+  status: SosStatus
+  needs: Partial<AccessibilityNeeds>
+  shelterId: string | null
+  message: string | null
+  createdAt: number
+  updatedAt: number
+}
+
 export interface PlanContext {
   device: DeviceClass
   width: number

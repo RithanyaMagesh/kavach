@@ -31,6 +31,29 @@ export function vibrate(pattern: number[]) {
   }
 }
 
+let audioUnlocked = false
+
+export function unlockAudio() {
+  if (audioUnlocked) return
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!Ctx) return
+    const ctx = new Ctx()
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => undefined)
+    }
+    const buf = ctx.createBuffer(1, 1, 22050)
+    const src = ctx.createBufferSource()
+    src.buffer = buf
+    src.connect(ctx.destination)
+    src.start(0)
+    src.onended = () => ctx.close().catch(() => undefined)
+    audioUnlocked = true
+  } catch {
+    /* ignore */
+  }
+}
+
 export function siren(seconds = 1.6) {
   try {
     const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
