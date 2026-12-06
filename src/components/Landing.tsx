@@ -8,32 +8,29 @@ export function Landing() {
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
-      <header className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-4 px-6">
+      <header className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-4 px-6 md:grid md:grid-cols-3">
         <div className="flex items-center gap-2.5">
           <svg viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="3" stroke="#1A1A1A" strokeWidth="1.5" />
             <circle cx="12" cy="12" r="3" fill="#1F4D3A" />
           </svg>
-          <span className="text-base font-semibold tracking-tight text-[#1A1A1A]">Kavach</span>
+          <span className="text-lg font-semibold tracking-tight text-[#1A1A1A]">Kavach</span>
         </div>
 
-        <nav aria-label="Page sections" className="hidden gap-8 text-sm text-[#4A4741] md:flex">
+        <nav aria-label="Page sections" className="hidden justify-center gap-10 text-base font-medium text-[#4A4741] md:flex">
           <a href="#how-it-works" className="transition-colors hover:text-[#1A1A1A]">
             How it works
           </a>
           <a href="#accessibility" className="transition-colors hover:text-[#1A1A1A]">
             Accessibility
           </a>
-          <a href="#simulated-demo" className="transition-colors hover:text-[#1A1A1A]">
-            Simulated demo
-          </a>
         </nav>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center justify-end gap-4">
           <button
             type="button"
             onClick={skipToApp}
-            className="text-sm text-[#4A4741] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
+            className="text-base font-medium text-[#4A4741] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
           >
             Skip to app
           </button>
