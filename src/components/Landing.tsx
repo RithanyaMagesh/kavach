@@ -216,20 +216,13 @@ export function Landing() {
           <section id="simulated-demo" className="border-t border-[#E6E2D8] py-14 text-center">
             <div className="mx-auto max-w-xl px-6">
               <h2 className="text-2xl font-semibold tracking-tight text-[#1A1A1A]">Personalize your screen in 20 seconds.</h2>
-              <div className="mt-6 flex flex-col items-center justify-center gap-4 sm:flex-row">
+              <div className="mt-6 flex justify-center">
                 <button
                   type="button"
                   onClick={startQuestionnaire}
                   className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
                 >
                   Start questionnaire -&gt;
-                </button>
-                <button
-                  type="button"
-                  onClick={skipToApp}
-                  className="text-sm text-[#5C5852] underline underline-offset-4 transition-colors hover:text-[#1A1A1A]"
-                >
-                  Open default dashboard
                 </button>
               </div>
             </div>

@@ -5,8 +5,8 @@ function useScrollDrawPath(
   svgRef: React.RefObject<SVGSVGElement | null>,
   pathRefs: React.RefObject<(SVGPathElement | null)[]>,
   reduced: boolean,
-  startRatio = 0.88,
-  endRatio = 0.25,
+  startRatio = 0.92,
+  endRatio = 0.45,
 ) {
   useEffect(() => {
     const svg = svgRef.current
@@ -27,9 +27,12 @@ function useScrollDrawPath(
       raf = 0
       const rect = svg.getBoundingClientRect()
       const vh = window.innerHeight || 900
+      const atPageBottom = window.scrollY + vh >= document.documentElement.scrollHeight - 24
       const startY = vh * startRatio
       const endY = vh * endRatio
-      const progress = Math.max(0, Math.min(1, (startY - rect.top) / (startY - endY + rect.height * 0.6)))
+      const progress = atPageBottom
+        ? 1
+        : Math.max(0, Math.min(1, (startY - rect.top) / Math.max(1, startY - endY)))
       paths.forEach((p, idx) => {
         p.style.strokeDashoffset = `${lengths[idx] * (1 - progress)}`
       })
@@ -75,7 +78,7 @@ export function HeroRibbon() {
   const centerLoop = 'M 585 110 C 605 90, 625 110, 600 125 C 575 110, 595 90, 615 110'
   const branch = 'M 600 125 C 600 155, 650 170, 680 180'
 
-  useScrollDrawPath(svgRef, pathRefs, reduced, 0.95, 0.2)
+  useScrollDrawPath(svgRef, pathRefs, reduced, 0.95, 0.45)
 
   return (
     <svg
@@ -157,7 +160,7 @@ export function StepConnector({ variant }: { variant: 'left-to-right' | 'right-t
     ? 'M 220 0 C 220 65, 440 25, 410 65 C 385 95, 450 95, 580 120'
     : 'M 580 0 C 580 65, 360 25, 390 65 C 415 95, 350 95, 220 120'
 
-  useScrollDrawPath(svgRef, pathRefs, reduced, 0.88, 0.3)
+  useScrollDrawPath(svgRef, pathRefs, reduced, 0.92, 0.45)
 
   return (
     <svg
