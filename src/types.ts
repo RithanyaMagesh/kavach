@@ -20,6 +20,5 @@ export type {
   SosStatus,
   Step,
   Urgency,
-  UserLocation,
   WidgetId,
 } from './engine/types'

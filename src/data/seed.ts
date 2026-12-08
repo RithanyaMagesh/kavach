@@ -1,4 +1,4 @@
-import type { Need, UserLocation } from '../engine/types'
+import type { Need } from '../engine/types'
 
 /* Fictional town and simulated data. Nothing here is a real alert. */
 
@@ -158,68 +158,6 @@ export function matchingShelters(needs: Need[], live?: LiveShelterMap): Shelter[
       if (wheelchair && a.accessibleToilet !== b.accessibleToilet) return a.accessibleToilet ? -1 : 1
       return a.distanceM - b.distanceM
     })
-}
-
-export const DEFAULT_DEMO_LOCATION: UserLocation = {
-  lat: 11.748,
-  lng: 79.7714,
-  label: 'Kadalpuram, Ward 12 (Demo)',
-  source: 'demo',
-  updatedAt: 0,
-}
-
-export function haversineMeters(aLat: number, aLng: number, bLat: number, bLng: number): number {
-  const R = 6_371_000
-  const toRad = (deg: number) => (deg * Math.PI) / 180
-  const dLat = toRad(bLat - aLat)
-  const dLng = toRad(bLng - aLng)
-  const s1 = Math.sin(dLat / 2)
-  const s2 = Math.sin(dLng / 2)
-  const a = s1 * s1 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * s2 * s2
-  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
-}
-
-function shelterOffsets(s: Shelter): { dLat: number; dLng: number } {
-  const dx = s.x - HOME_POS[0]
-  const dy = HOME_POS[1] - s.y
-  return {
-    dLat: dy * 0.000032,
-    dLng: dx * 0.000032,
-  }
-}
-
-export function sheltersForLocation(userLocation: UserLocation, live?: LiveShelterMap): Shelter[] {
-  const merged = mergeShelters(live)
-  if (userLocation.source === 'demo') return merged
-  const distFromDemo = haversineMeters(userLocation.lat, userLocation.lng, DEFAULT_DEMO_LOCATION.lat, DEFAULT_DEMO_LOCATION.lng)
-  const anchorLat = distFromDemo > 15_000 ? userLocation.lat : DEFAULT_DEMO_LOCATION.lat
-  const anchorLng = distFromDemo > 15_000 ? userLocation.lng : DEFAULT_DEMO_LOCATION.lng
-  return merged.map((s) => {
-    const { dLat, dLng } = shelterOffsets(s)
-    const sLat = anchorLat + dLat
-    const sLng = anchorLng + dLng
-    const distanceM = Math.max(80, haversineMeters(userLocation.lat, userLocation.lng, sLat, sLng))
-    const walkMin = Math.max(1, Math.round(distanceM / 75))
-    return { ...s, distanceM, walkMin }
-  })
-}
-
-export function matchingSheltersForLocation(needs: Need[], userLocation: UserLocation, live?: LiveShelterMap): Shelter[] {
-  const wheelchair = needs.includes('wheelchair')
-  const deaf = needs.includes('deaf')
-  return sheltersForLocation(userLocation, live)
-    .filter((s) => s.open && (!wheelchair || s.stepFree))
-    .sort((a, b) => {
-      if (deaf && a.signInterpreter !== b.signInterpreter) return a.signInterpreter ? -1 : 1
-      if (wheelchair && a.accessibleToilet !== b.accessibleToilet) return a.accessibleToilet ? -1 : 1
-      return a.distanceM - b.distanceM
-    })
-}
-
-export function recommendedShelterForLocation(needs: Need[], userLocation: UserLocation, live?: LiveShelterMap): Shelter {
-  const list = matchingSheltersForLocation(needs, userLocation, live)
-  const best = list.find((s) => s.stepFree && s.accessibleToilet) ?? list[0]
-  return best ?? sheltersForLocation(userLocation, live)[0]
 }
 
 export function recommendedShelter(needs: Need[], live?: LiveShelterMap): Shelter {

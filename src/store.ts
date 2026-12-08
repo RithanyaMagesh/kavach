@@ -4,13 +4,12 @@ import {
   CHECKLIST,
   CHECKLIST_DEFAULT,
   CYCLONE,
-  DEFAULT_DEMO_LOCATION,
   DO_THIS_NOW,
   FAMILY,
-  matchingSheltersForLocation,
-  recommendedShelterForLocation,
+  matchingShelters,
+  recommendedShelter,
   SHELTERS,
-  sheltersForLocation,
+  TOWN,
 } from './data/seed'
 import { aiEnabled, refineWithAI } from './engine/aiPlanner'
 import { detectIntent, INTENT_LABEL } from './engine/intent'
@@ -31,7 +30,6 @@ import type {
   ProfileId,
   ServerAlert,
   SosRecord,
-  UserLocation,
   WidgetId,
 } from './engine/types'
 import { cancelSosRemote, checkinShelterRemote, fetchState, flushSosQueue, hasBackend, submitSos } from './lib/api'
@@ -103,9 +101,6 @@ interface Store {
   connectionStatus: ConnectionStatus
   serverOffset: number
   familyContacts: FamilyContact[]
-  userLocation: UserLocation
-  locationStatus: 'idle' | 'detecting' | 'ready' | 'denied' | 'unavailable'
-  locationError: string | null
 
   runQuery: (q: string) => void
   navigate: (intent: IntentId, source?: PlanSource) => void
@@ -150,8 +145,6 @@ interface Store {
   resetToLanding: () => void
   addFamilyContact: (contact: Omit<FamilyContact, 'id'>) => void
   removeFamilyContact: (id: string) => void
-  detectLocation: () => Promise<void>
-  resetToDemoLocation: () => void
 }
 
 const STORAGE_KEY = 'kavach:v1'
@@ -165,7 +158,6 @@ interface Saved {
   prefs: Prefs
   checklist: Record<string, boolean>
   familyContacts: FamilyContact[]
-  userLocation: UserLocation
 }
 
 function load(): Partial<Saved> {
@@ -223,12 +215,12 @@ export function accessibilityNeedsOf(profile: ProfileId, prefs: Prefs): Accessib
 }
 
 function contextOf(
-  s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt' | 'liveShelters' | 'userLocation'>,
+  s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt' | 'liveShelters'>,
 ): PlanContext {
   const r = readyScoreOf(s.checklist)
   const needList = needsOf(s.profile, s.prefs)
   const needs = accessibilityNeedsOf(s.profile, s.prefs)
-  const rec = recommendedShelterForLocation(needList, s.userLocation, s.liveShelters)
+  const rec = recommendedShelter(needList, s.liveShelters)
   return {
     device: s.device,
     width: s.width,
@@ -242,7 +234,7 @@ function contextOf(
     familySafe: FAMILY.filter((f) => f.status === 'safe').length,
     familyTotal: FAMILY.length,
     sosSent: s.sosSentAt !== null,
-    matchingShelters: matchingSheltersForLocation(needList, s.userLocation, s.liveShelters).length,
+    matchingShelters: matchingShelters(needList, s.liveShelters).length,
     recommendedShelter: rec.short,
     recommendedDistance: rec.distanceM,
   }
@@ -261,10 +253,6 @@ const initialContrast: ContrastMode = saved.contrast ?? 'auto'
 const initialBlueprintEnabled = saved.blueprintEnabled ?? false
 const initialChecklist = { ...CHECKLIST_DEFAULT, ...saved.checklist }
 const initialFamilyContacts: FamilyContact[] = Array.isArray(saved.familyContacts) ? saved.familyContacts : []
-const initialUserLocation: UserLocation =
-  saved.userLocation && typeof saved.userLocation.lat === 'number' && typeof saved.userLocation.lng === 'number'
-    ? saved.userLocation
-    : DEFAULT_DEMO_LOCATION
 const initialAlert: AlertState = { active: false, issuedAt: 0, landfallAt: 0 }
 
 const initialPlan = buildPlan(
@@ -278,7 +266,6 @@ const initialPlan = buildPlan(
     checklist: initialChecklist,
     sosSentAt: null,
     liveShelters: {},
-    userLocation: initialUserLocation,
   }),
   { source: 'nav' },
 )
@@ -295,7 +282,6 @@ export const useStore = create<Store>((set, get) => {
       prefs: s.prefs,
       checklist: s.checklist,
       familyContacts: s.familyContacts,
-      userLocation: s.userLocation,
     })
   }
 
@@ -357,7 +343,7 @@ export const useStore = create<Store>((set, get) => {
     doneItems: [],
     sosSentAt: null,
     sosRecord: null,
-    selectedShelter: recommendedShelterForLocation(needsOf(initialProfile, initialPrefs), initialUserLocation).id,
+    selectedShelter: recommendedShelter(needsOf(initialProfile, initialPrefs)).id,
     liveShelters: {},
     walkedM: 0,
     walking: false,
@@ -371,9 +357,6 @@ export const useStore = create<Store>((set, get) => {
     connectionStatus: hasBackend ? 'connecting' : 'local',
     serverOffset: 0,
     familyContacts: initialFamilyContacts,
-    userLocation: initialUserLocation,
-    locationStatus: initialUserLocation.source === 'gps' ? 'ready' : 'idle',
-    locationError: null,
 
     runQuery: (q) => {
       const text = q.trim()
@@ -455,7 +438,7 @@ export const useStore = create<Store>((set, get) => {
         profile: p,
         prefs,
         contrast,
-        selectedShelter: recommendedShelterForLocation(syncedNeeds, s.userLocation, s.liveShelters).id,
+        selectedShelter: recommendedShelter(syncedNeeds, s.liveShelters).id,
       })
       persist()
       get().replan('profile')
@@ -550,7 +533,7 @@ export const useStore = create<Store>((set, get) => {
         profile: nextProfile,
         contrast,
         prefs: { ...s.prefs, needs },
-        selectedShelter: recommendedShelterForLocation(needs, s.userLocation, s.liveShelters).id,
+        selectedShelter: recommendedShelter(needs, s.liveShelters).id,
       })
       persist()
       get().replan('feedback')
@@ -600,12 +583,12 @@ export const useStore = create<Store>((set, get) => {
       const s = get()
       const needs = accessibilityNeedsOf(s.profile, s.prefs)
       const idempotencyKey = `sos-${now}-${Math.random().toString(36).slice(2, 8)}`
-      const loc = s.userLocation
+      const locLabel = `${TOWN.ward}, ${TOWN.name}`
       const contactsSummary =
         s.familyContacts.length > 0
           ? ` Family notified (${s.familyContacts.length}): ${s.familyContacts.map((c) => `${c.name} (${c.relation}: ${c.phone})`).join(', ')}`
           : ''
-      const sosMessage = `Location: ${loc.label} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}).${contactsSummary}`.slice(0, 390)
+      const sosMessage = contactsSummary ? `Location: ${locLabel}.${contactsSummary}`.slice(0, 390) : undefined
       const familyNote =
         s.familyContacts.length > 0 ? ` and ${s.familyContacts.length} family contact${s.familyContacts.length === 1 ? '' : 's'}` : ''
       set({
@@ -618,16 +601,16 @@ export const useStore = create<Store>((set, get) => {
               status: 'queued',
               needs,
               shelterId: s.selectedShelter,
-              message: sosMessage,
+              message: sosMessage ?? null,
               createdAt: now,
               updatedAt: now,
             }
           : null,
-        announcement: `SOS sent with your location (${loc.label}) to ward volunteer Priya, the control room${familyNote}.`,
+        announcement: `SOS sent with your location to ward volunteer Priya, the control room${familyNote}.`,
       })
       vibrate([200])
       toast.success('SOS sent with your location (simulated)', {
-        description: `Sent ${loc.label} to ward volunteer Priya, control room${familyNote}.`,
+        description: `Ward volunteer Priya, control room${familyNote} were notified.`,
       })
       if (s.plan.intent === 'emergency_help') get().replan('rules')
       if (hasBackend) {
@@ -710,7 +693,7 @@ export const useStore = create<Store>((set, get) => {
     tickWalk: (m) => {
       const s = get()
       if (!s.walking) return
-      const total = recommendedShelterDistance(s.selectedShelter, s.userLocation, s.liveShelters)
+      const total = recommendedShelterDistance(s.selectedShelter)
       const walkedM = Math.min(total, s.walkedM + m)
       set({ walkedM, walking: walkedM < total })
       if (walkedM >= total) toast.success('You have arrived. Check in at the front desk.')
@@ -851,7 +834,7 @@ export const useStore = create<Store>((set, get) => {
               : selectedNeeds[0]
       const prefs = { ...s.prefs, needs: selectedNeeds }
       const contrast: ContrastMode = selectedNeeds.includes('lowvision') ? 'daylight' : 'auto'
-        const nextShelter = recommendedShelterForLocation(needsOf(profile, prefs), s.userLocation, s.liveShelters).id
+        const nextShelter = recommendedShelter(needsOf(profile, prefs), s.liveShelters).id
       const nextCtx = contextOf({
         device: s.device,
         width: s.width,
@@ -861,7 +844,6 @@ export const useStore = create<Store>((set, get) => {
         checklist: s.checklist,
         sosSentAt: s.sosSentAt,
         liveShelters: s.liveShelters,
-        userLocation: s.userLocation,
       })
       const nextPlan = buildPlan(s.alert.active ? 'cyclone_evacuation' : 'home', nextCtx, { source: 'profile' })
       set({
@@ -922,82 +904,11 @@ export const useStore = create<Store>((set, get) => {
       persist()
       toast('Emergency contact removed')
     },
-
-    detectLocation: async () => {
-      if (typeof navigator === 'undefined' || !navigator.geolocation) {
-        set({
-          locationStatus: 'unavailable',
-          locationError: 'Browser geolocation is unavailable. Using Kadalpuram demo location.',
-        })
-        toast('Geolocation unavailable — using Kadalpuram demo location')
-        return
-      }
-      set({ locationStatus: 'detecting', locationError: null })
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, {
-            enableHighAccuracy: true,
-            timeout: 8000,
-            maximumAge: 60_000,
-          })
-        })
-        const { latitude, longitude, accuracy } = pos.coords
-        const nextLoc: UserLocation = {
-          lat: latitude,
-          lng: longitude,
-          label: `Live GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-          source: 'gps',
-          accuracyMeters: Number.isFinite(accuracy) ? Math.round(accuracy) : undefined,
-          updatedAt: Date.now(),
-        }
-        const s = get()
-        const nextShelter = recommendedShelterForLocation(needsOf(s.profile, s.prefs), nextLoc, s.liveShelters).id
-        set({
-          userLocation: nextLoc,
-          locationStatus: 'ready',
-          locationError: null,
-          selectedShelter: nextShelter,
-          walkedM: 0,
-          walking: false,
-          announcement: `Location updated to ${nextLoc.label}. Shelter distances recalculated.`,
-        })
-        persist()
-        get().replan('rules')
-        toast.success('Live GPS location active', { description: nextLoc.label })
-      } catch (err) {
-        const geoErr = err as GeolocationPositionError | undefined
-        const denied = geoErr?.code === 1
-        set({
-          locationStatus: denied ? 'denied' : 'unavailable',
-          locationError: denied
-            ? 'Location permission denied. Keeping Kadalpuram demo fallback.'
-            : 'Could not read GPS signal. Keeping Kadalpuram demo fallback.',
-        })
-        toast(denied ? 'Location permission denied — using Kadalpuram fallback' : 'GPS unavailable — using Kadalpuram fallback')
-      }
-    },
-
-    resetToDemoLocation: () => {
-      const s = get()
-      const nextShelter = recommendedShelterForLocation(needsOf(s.profile, s.prefs), DEFAULT_DEMO_LOCATION, s.liveShelters).id
-      set({
-        userLocation: DEFAULT_DEMO_LOCATION,
-        locationStatus: 'idle',
-        locationError: null,
-        selectedShelter: nextShelter,
-        walkedM: 0,
-        walking: false,
-      })
-      persist()
-      get().replan('rules')
-      toast('Switched back to Kadalpuram, Ward 12 (Demo)')
-    },
   }
 })
 
-function recommendedShelterDistance(id: string, userLocation: UserLocation, live?: Record<string, { occupied: number; open: boolean; note?: string }>) {
-  const list = sheltersForLocation(userLocation, live)
-  return list.find((s) => s.id === id)?.distanceM ?? SHELTERS.find((s) => s.id === id)?.distanceM ?? 650
+function recommendedShelterDistance(id: string) {
+  return SHELTERS.find((s) => s.id === id)?.distanceM ?? 650
 }
 
 export { CYCLONE }

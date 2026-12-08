@@ -137,15 +137,6 @@ export interface FamilyContact {
   phone: string
 }
 
-export interface UserLocation {
-  lat: number
-  lng: number
-  label: string
-  source: 'gps' | 'demo'
-  accuracyMeters?: number
-  updatedAt: number
-}
-
 export interface PlanContext {
   device: DeviceClass
   width: number

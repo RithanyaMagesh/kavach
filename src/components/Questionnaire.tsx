@@ -304,7 +304,7 @@ export function Questionnaire() {
                   <div className="flex items-center justify-between gap-2">
                     <div>
                       <p className="text-sm font-semibold text-[#1A1A1A]">Family emergency contacts (optional)</p>
-                      <p className="text-xs text-[#5C5852]">Auto-included when you send SOS or share your live GPS location.</p>
+                      <p className="text-xs text-[#5C5852]">Auto-included when you send SOS or share your status.</p>
                     </div>
                   </div>
                   <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
