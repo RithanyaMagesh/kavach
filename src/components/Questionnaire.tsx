@@ -2,117 +2,10 @@ import { Volume2, VolumeX } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Need } from '../engine/types'
-import { speakText, stopSpeaking } from '../lib/senses'
+import { buildQuestionSpeech, QUESTIONS, speakQuestionSync, wasJustSpokenSync } from '../lib/questionSpeech'
+import type { QuestionOption } from '../lib/questionSpeech'
+import { speakSync, speakText, stopSpeaking } from '../lib/senses'
 import { useStore } from '../store'
-
-interface Option {
-  key: string
-  patch: Partial<Record<Need, boolean>>
-  label: string
-  detail: string
-  isSelected: (answers: Record<Need, boolean>) => boolean
-}
-
-interface Question {
-  id: string
-  prompt: string
-  options: Option[]
-}
-
-const QUESTIONS: Question[] = [
-  {
-    id: 'hearing',
-    prompt: 'If an emergency siren sounds right now, how should Kavach get your attention?',
-    options: [
-      {
-        key: 'sound',
-        patch: { deaf: false },
-        label: 'Sound & visual alert (Standard)',
-        detail: 'Plays an audible tone alongside on-screen warnings and call buttons.',
-        isSelected: (a) => !a.deaf,
-      },
-      {
-        key: 'deaf',
-        patch: { deaf: true },
-        label: 'Visual light pulse, vibration & live captions (Deaf / Hard of hearing)',
-        detail: 'No siren audio. Uses pulsing screen border, vibration, visual cues, and Text SOS.',
-        isSelected: (a) => a.deaf,
-      },
-    ],
-  },
-  {
-    id: 'vision',
-    prompt: 'How do you read or navigate best when stressed or outdoors?',
-    options: [
-      {
-        key: 'standard',
-        patch: { lowvision: false, blind: false },
-        label: 'Standard text & dark crisis screen',
-        detail: 'Balanced multi-column grid with standard typography.',
-        isSelected: (a) => !a.lowvision && !a.blind,
-      },
-      {
-        key: 'lowvision',
-        patch: { lowvision: true, blind: false },
-        label: 'Extra-large text, daylight high-contrast & read aloud (Low vision)',
-        detail: 'Single-column layout, larger font scale, and spoken alerts.',
-        isSelected: (a) => a.lowvision && !a.blind,
-      },
-      {
-        key: 'blind',
-        patch: { lowvision: false, blind: true },
-        label: 'Audio-first narration & screen-reader linear layout (Blind / Screen reader)',
-        detail: 'Spoken emergency briefings, text turn-by-turn route cues, and single-column structure.',
-        isSelected: (a) => a.blind,
-      },
-    ],
-  },
-  {
-    id: 'mobility',
-    prompt: 'Do you need step-free routes and accessible transport?',
-    options: [
-      {
-        key: 'any',
-        patch: { wheelchair: false },
-        label: 'Any safe route & shelter',
-        detail: 'Shows all nearby open shelters including footbridge routes.',
-        isSelected: (a) => !a.wheelchair,
-      },
-      {
-        key: 'wheelchair',
-        patch: { wheelchair: true },
-        label: 'Step-free shelters, ramps & accessible transport only (Wheelchair / Mobility aid)',
-        detail: 'Filters out stairs, promotes van pickup, and enlarges touch targets to 48px+.',
-        isSelected: (a) => a.wheelchair,
-      },
-    ],
-  },
-  {
-    id: 'pacing',
-    prompt: 'During an emergency, how much information do you want on screen at once?',
-    options: [
-      {
-        key: 'full',
-        patch: { elderly: false },
-        label: 'Full escape plan (all active steps + map)',
-        detail: 'Displays all active evacuation steps and shelter details together.',
-        isSelected: (a) => !a.elderly,
-      },
-      {
-        key: 'elderly',
-        patch: { elderly: true },
-        label: 'One simple instruction at a time with big Done & Next buttons (Simplified / Elderly)',
-        detail: 'Plain wording with one step visible at a time.',
-        isSelected: (a) => a.elderly,
-      },
-    ],
-  },
-]
-
-function buildQuestionSpeech(stepIndex: number, q: Question): string {
-  const opts = q.options.map((o, i) => `Press ${i + 1} for ${o.label}.`).join(' ')
-  return `Question ${stepIndex + 1} of 4. ${q.prompt} ${opts}`
-}
 
 export function Questionnaire() {
   const initialNeeds = useStore((s) => s.prefs.needs)
@@ -172,7 +65,7 @@ export function Questionnaire() {
   )
 
   useEffect(() => {
-    if (!voiceMuted) {
+    if (!voiceMuted && !wasJustSpokenSync(step)) {
       readCurrent(step)
     }
   }, [step, voiceMuted, readCurrent])
@@ -211,12 +104,14 @@ export function Questionnaire() {
   )
 
   const choose = useCallback(
-    (opt: Option) => {
+    (opt: QuestionOption, fromClick = false) => {
       setAnswers((prev) => ({ ...prev, ...opt.patch }))
       if (!isLast) {
+        if (fromClick && !useStore.getState().voiceMuted) speakQuestionSync(step + 1)
         goToStep(step + 1)
       } else if (!useStore.getState().voiceMuted) {
-        speakText(`Selected: ${opt.label}. Press Enter or Open my Kavach screen to continue.`, { rate: 1.0 })
+        const fn = fromClick ? speakSync : speakText
+        fn(`Selected: ${opt.label}. Press Enter or Open my Kavach screen to continue.`, { rate: 1.0 })
       }
     },
     [goToStep, isLast, step],
@@ -231,8 +126,7 @@ export function Questionnaire() {
     const willUnmute = useStore.getState().voiceMuted
     toggleVoiceMuted()
     if (willUnmute) {
-      const q = QUESTIONS[step]
-      if (q) speakText(buildQuestionSpeech(step, q), { rate: 1.0 })
+      speakQuestionSync(step, true)
     }
   }, [step, toggleVoiceMuted])
 
@@ -346,7 +240,7 @@ export function Questionnaire() {
                     role="radio"
                     aria-checked={selected}
                     whileTap={reduced ? undefined : { scale: 0.99 }}
-                    onClick={() => choose(opt)}
+                    onClick={() => choose(opt, true)}
                     className={`flex min-h-16 w-full items-start gap-4 rounded-[8px] border-2 p-5 text-left transition-colors sm:p-6 ${selected ? 'border-[#1F4D3A] bg-[#F2F7F4]' : 'border-[#E6E2D8] bg-[#FFFFFF] hover:border-[#C9C4B8]'}`}
                   >
                     <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-[4px] border border-[#C9C4B8] bg-[#FFFFFF] font-mono text-xs font-medium text-[#5C5852]">
@@ -406,6 +300,7 @@ export function Questionnaire() {
                     stopSpeaking()
                     setEntryStage('landing')
                   } else {
+                    if (!voiceMuted) speakQuestionSync(step - 1)
                     goToStep(step - 1)
                   }
                 }}
@@ -425,7 +320,10 @@ export function Questionnaire() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => goToStep(step + 1)}
+                  onClick={() => {
+                    if (!voiceMuted) speakQuestionSync(step + 1)
+                    goToStep(step + 1)
+                  }}
                   className="w-full rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-base font-medium text-white transition-colors hover:bg-[#173B2C] sm:w-auto"
                 >
                   Continue -&gt;

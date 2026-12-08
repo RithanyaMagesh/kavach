@@ -23,6 +23,7 @@ import { toast } from 'sonner'
 import { CYCLONE, TOWN } from '../data/seed'
 import { SUGGESTIONS } from '../engine/intent'
 import type { IntentId, PlanSource, ProfileId } from '../engine/types'
+import { speakQuestionSync } from '../lib/questionSpeech'
 import { clock, getSpeechRecognitionCtor, stopSpeaking } from '../lib/senses'
 import type { SpeechRecognitionInstance } from '../lib/senses'
 import { accessibilityNeedsOf, needsOf, useStore } from '../store'
@@ -401,7 +402,14 @@ function ActiveAdaptationStrip() {
         Tailored for: <strong className="font-medium text-ink">{label}</strong>
       </span>
       <div className="flex items-center gap-4">
-        <button type="button" onClick={() => setEntryStage('questionnaire', 0)} className="underline underline-offset-4 transition-colors hover:text-ink">
+        <button
+          type="button"
+          onClick={() => {
+            speakQuestionSync(0)
+            setEntryStage('questionnaire', 0)
+          }}
+          className="underline underline-offset-4 transition-colors hover:text-ink"
+        >
           &lt;- Change setup
         </button>
         <button type="button" onClick={editMedicalCard} className="underline underline-offset-4 transition-colors hover:text-ink">

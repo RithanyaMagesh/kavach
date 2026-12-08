@@ -11,6 +11,26 @@ export function setSpeechMuted(muted: boolean) {
   if (muted) stopSpeaking()
 }
 
+export function speakSync(text: string, opts?: { rate?: number; force?: boolean }): boolean {
+  if (speechMuted && !opts?.force) return false
+  try {
+    const synth = window.speechSynthesis
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false
+    synth.cancel()
+    if (synth.paused) synth.resume()
+    const u = new SpeechSynthesisUtterance(text)
+    u.rate = opts?.rate ?? 1.0
+    u.lang = 'en-IN'
+    const voices = synth.getVoices()
+    const enVoice = voices.find((v) => v.lang.startsWith('en-IN')) ?? voices.find((v) => v.lang.startsWith('en'))
+    if (enVoice) u.voice = enVoice
+    synth.speak(u)
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function speakText(text: string, opts?: { rate?: number; force?: boolean }): boolean {
   if (speechMuted && !opts?.force) return false
   try {

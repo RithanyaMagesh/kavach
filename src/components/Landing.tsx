@@ -1,3 +1,4 @@
+import { speakQuestionSync } from '../lib/questionSpeech'
 import { useStore } from '../store'
 import { CharacterStage } from './CharacterStage'
 import { HeroRibbon, StepConnector } from './EditorialRibbon'
@@ -5,6 +6,10 @@ import { HeroRibbon, StepConnector } from './EditorialRibbon'
 export function Landing() {
   const setEntryStage = useStore((s) => s.setEntryStage)
   const skipToApp = useStore((s) => s.skipToApp)
+  const startQuestionnaire = () => {
+    speakQuestionSync(0)
+    setEntryStage('questionnaire')
+  }
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#FAF9F6] text-[#1A1A1A]">
@@ -49,7 +54,7 @@ export function Landing() {
             <div className="mt-7 flex justify-center">
               <button
                 type="button"
-                onClick={() => setEntryStage('questionnaire')}
+                onClick={startQuestionnaire}
                 className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
               >
                 Set up the app -&gt;
@@ -153,7 +158,7 @@ export function Landing() {
             <div className="mt-6 flex flex-col items-center justify-center gap-4 sm:flex-row">
               <button
                 type="button"
-                onClick={() => setEntryStage('questionnaire')}
+                onClick={startQuestionnaire}
                 className="rounded-[6px] bg-[#1F4D3A] px-7 py-3.5 text-sm font-medium text-white transition-colors hover:bg-[#173B2C]"
               >
                 Start questionnaire -&gt;
