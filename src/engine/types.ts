@@ -130,6 +130,22 @@ export interface SosRecord {
   updatedAt: number
 }
 
+export interface FamilyContact {
+  id: string
+  name: string
+  relation: string
+  phone: string
+}
+
+export interface UserLocation {
+  lat: number
+  lng: number
+  label: string
+  source: 'gps' | 'demo'
+  accuracyMeters?: number
+  updatedAt: number
+}
+
 export interface PlanContext {
   device: DeviceClass
   width: number

@@ -83,7 +83,7 @@ export function Landing() {
 
       <main id="main">
         <section className="mx-auto max-w-6xl px-6 pt-8 pb-4">
-          <div className="relative z-10 mx-auto max-w-xl text-center">
+          <div className="relative z-20 mx-auto max-w-xl text-center">
             <motion.h1
               initial={reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}

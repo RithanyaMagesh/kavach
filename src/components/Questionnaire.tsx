@@ -14,7 +14,13 @@ export function Questionnaire() {
   const skipToApp = useStore((s) => s.skipToApp)
   const setEntryStage = useStore((s) => s.setEntryStage)
   const completeOnboarding = useStore((s) => s.completeOnboarding)
+  const familyContacts = useStore((s) => s.familyContacts)
+  const addFamilyContact = useStore((s) => s.addFamilyContact)
+  const removeFamilyContact = useStore((s) => s.removeFamilyContact)
   const reduced = Boolean(useReducedMotion())
+  const [contactName, setContactName] = useState('')
+  const [contactRelation, setContactRelation] = useState('Mother')
+  const [contactPhone, setContactPhone] = useState('')
 
   const step = useStore((s) => s.questionnaireStep)
   const setStep = useStore((s) => s.setQuestionnaireStep)
@@ -133,6 +139,8 @@ export function Questionnaire() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return
+      const tag = document.activeElement?.tagName
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault()
         handleToggleMute()
@@ -271,25 +279,100 @@ export function Questionnaire() {
             </div>
 
             {isLast && (
-              <div aria-live="polite" className="mt-5 rounded-[8px] border border-[#E6E2D8] bg-[#FFFFFF] p-4">
-                <p className="text-xs font-medium text-[#5C5852]">Your Kavach screen will use:</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <AnimatePresence>
-                    {summaryPills.map((pill) => (
-                      <motion.span
-                        key={pill}
-                        initial={reduced ? { opacity: 1 } : { opacity: 0, y: 4 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: reduced ? 0 : 0.18 }}
-                        className="rounded-md border border-[#1F4D3A]/25 bg-[#F2F7F4] px-2.5 py-1 font-mono text-xs text-[#1F4D3A]"
-                      >
-                        {pill}
-                      </motion.span>
-                    ))}
-                  </AnimatePresence>
+              <>
+                <div aria-live="polite" className="mt-5 rounded-[8px] border border-[#E6E2D8] bg-[#FFFFFF] p-4">
+                  <p className="text-xs font-medium text-[#5C5852]">Your Kavach screen will use:</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <AnimatePresence>
+                      {summaryPills.map((pill) => (
+                        <motion.span
+                          key={pill}
+                          initial={reduced ? { opacity: 1 } : { opacity: 0, y: 4 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: reduced ? 0 : 0.18 }}
+                          className="rounded-md border border-[#1F4D3A]/25 bg-[#F2F7F4] px-2.5 py-1 font-mono text-xs text-[#1F4D3A]"
+                        >
+                          {pill}
+                        </motion.span>
+                      ))}
+                    </AnimatePresence>
+                  </div>
                 </div>
-              </div>
+
+                <div className="mt-4 rounded-[8px] border border-[#E6E2D8] bg-[#FFFFFF] p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-[#1A1A1A]">Family emergency contacts (optional)</p>
+                      <p className="text-xs text-[#5C5852]">Auto-included when you send SOS or share your live GPS location.</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-12">
+                    <input
+                      type="text"
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
+                      placeholder="Name"
+                      aria-label="Family contact name"
+                      className="h-11 rounded-[6px] border border-[#C9C4B8] bg-[#FAF9F6] px-3 text-sm text-[#1A1A1A] placeholder:text-[#5C5852] sm:col-span-4"
+                    />
+                    <select
+                      value={contactRelation}
+                      onChange={(e) => setContactRelation(e.target.value)}
+                      aria-label="Family contact relation"
+                      className="h-11 rounded-[6px] border border-[#C9C4B8] bg-[#FAF9F6] px-2.5 text-sm text-[#1A1A1A] sm:col-span-3"
+                    >
+                      <option value="Mother">Mother</option>
+                      <option value="Father">Father</option>
+                      <option value="Spouse">Spouse</option>
+                      <option value="Sibling">Sibling</option>
+                      <option value="Caregiver">Caregiver</option>
+                      <option value="Friend">Friend</option>
+                    </select>
+                    <input
+                      type="tel"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
+                      placeholder="+91 98765 43210"
+                      aria-label="Family contact phone"
+                      className="h-11 rounded-[6px] border border-[#C9C4B8] bg-[#FAF9F6] px-3 text-sm text-[#1A1A1A] placeholder:text-[#5C5852] sm:col-span-3"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!contactName.trim() || !contactPhone.trim()) return
+                        addFamilyContact({ name: contactName, relation: contactRelation, phone: contactPhone })
+                        setContactName('')
+                        setContactPhone('')
+                      }}
+                      disabled={!contactName.trim() || !contactPhone.trim()}
+                      className="h-11 rounded-[6px] border border-[#1F4D3A] bg-[#F2F7F4] px-3 text-sm font-medium text-[#1F4D3A] transition-colors hover:bg-[#E4EFE9] disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2"
+                    >
+                      Add
+                    </button>
+                  </div>
+                  {familyContacts.length > 0 && (
+                    <ul className="mt-3 space-y-2">
+                      {familyContacts.map((c) => (
+                        <li key={c.id} className="flex items-center justify-between gap-2 rounded-[6px] border border-[#E6E2D8] bg-[#FAF9F6] px-3 py-2 text-sm">
+                          <span className="min-w-0 truncate">
+                            <span className="font-medium text-[#1A1A1A]">{c.name}</span>{' '}
+                            <span className="text-[#5C5852]">· {c.relation} · {c.phone}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => removeFamilyContact(c.id)}
+                            aria-label={`Remove ${c.name}`}
+                            className="shrink-0 text-xs font-medium text-[#991B1B] underline underline-offset-2 hover:text-[#7F1D1D]"
+                          >
+                            Remove
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </>
             )}
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

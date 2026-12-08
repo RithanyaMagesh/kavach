@@ -8,9 +8,13 @@ import {
   HandHelping,
   MapPin,
   MessageSquare,
+  Navigation,
   Phone,
   Pill,
+  Plus,
+  Share2,
   Siren,
+  Trash2,
   TriangleAlert,
   Video,
   Volume2,
@@ -31,11 +35,12 @@ import {
   HOME_POS,
   KIT,
   LOCAL_UPDATES,
-  matchingShelters,
+  matchingSheltersForLocation,
   MEDICINES,
   NEIGHBOURS,
   PAST_ALERTS,
   SHELTERS,
+  sheltersForLocation,
   TOWN,
   WEATHER_CALM,
   WEATHER_CRISIS,
@@ -200,22 +205,20 @@ function Shelters({ size }: { size: Size }) {
   const mode = useStore((s) => s.plan.mode)
   const selected = useStore((s) => s.selectedShelter)
   const liveShelters = useStore((s) => s.liveShelters)
+  const userLocation = useStore((s) => s.userLocation)
   const selectShelter = useStore((s) => s.selectShelter)
   const checkinShelter = useStore((s) => s.checkinShelter)
   const list = useMemo(() => {
-    const merge = (s: Shelter): Shelter => {
-      const live = liveShelters[s.id]
-      return live ? { ...s, occupied: live.occupied, open: live.open, note: live.note ?? s.note } : s
-    }
-    const open = matchingShelters(needs).map(merge).filter((s) => s.open)
+    const all = sheltersForLocation(userLocation, liveShelters)
+    const open = matchingSheltersForLocation(needs, userLocation, liveShelters)
     if (mode === 'crisis') {
       const sel = open.find((s) => s.id === selected)
       const ordered = sel ? [sel, ...open.filter((s) => s !== sel)] : open
       return ordered.slice(0, size === 'sm' || size === 'md' ? 2 : 4)
     }
-    const closed = SHELTERS.map(merge).filter((s) => !open.some((o) => o.id === s.id) && (!wheelchair || s.stepFree))
+    const closed = all.filter((s) => !open.some((o) => o.id === s.id) && (!wheelchair || s.stepFree))
     return [...open, ...closed].slice(0, size === 'sm' || size === 'md' ? 3 : 5)
-  }, [needs, mode, size, wheelchair, selected, liveShelters])
+  }, [needs, mode, size, wheelchair, selected, liveShelters, userLocation])
   return (
     <div>
       {wheelchair && <p className="mb-2 text-[13px] text-muted">Only step-free shelters are listed.</p>}
@@ -279,12 +282,15 @@ function RouteMap() {
   const { wheelchair, blind } = useNeeds()
   const mode = useStore((s) => s.plan.mode)
   const selectedId = useStore((s) => s.selectedShelter)
+  const liveShelters = useStore((s) => s.liveShelters)
+  const userLocation = useStore((s) => s.userLocation)
   const walked = useStore((s) => s.walkedM)
   const walking = useStore((s) => s.walking)
   const startWalking = useStore((s) => s.startWalking)
   const tickWalk = useStore((s) => s.tickWalk)
   const record = useStore((s) => s.record)
-  const shelter = SHELTERS.find((s) => s.id === selectedId) ?? SHELTERS[0]
+  const allShelters = useMemo(() => sheltersForLocation(userLocation, liveShelters), [userLocation, liveShelters])
+  const shelter = allShelters.find((s) => s.id === selectedId) ?? allShelters[0]
   const frac = shelter.distanceM ? walked / shelter.distanceM : 0
   const pts = shelter.route.map((p) => p.join(',')).join(' ')
   const dot = pointAt(shelter.route, frac)
@@ -340,7 +346,7 @@ function RouteMap() {
             pathLength={1}
             strokeDasharray={`${frac} 1`}
           />
-          {SHELTERS.map((s) => {
+          {allShelters.map((s) => {
             const sel = s.id === shelter.id
             const unusable = !s.open || (wheelchair && !s.stepFree)
             return (
@@ -354,7 +360,7 @@ function RouteMap() {
           })}
           <circle cx={HOME_POS[0]} cy={HOME_POS[1]} r="8" fill="var(--k-text)" />
           <text x={HOME_POS[0] - 10} y={HOME_POS[1] + 26} fontSize="12" fontWeight="600" fill="var(--k-text)">
-            You
+            {userLocation.source === 'gps' ? 'You (GPS)' : 'You'}
           </text>
           {walked > 0 && <circle cx={dot[0]} cy={dot[1]} r="7" fill={progressColor} stroke="var(--k-surface)" strokeWidth="2" />}
         </svg>
@@ -466,17 +472,47 @@ function Transport() {
 }
 
 function MyLocation() {
+  const userLocation = useStore((s) => s.userLocation)
+  const locationStatus = useStore((s) => s.locationStatus)
+  const locationError = useStore((s) => s.locationError)
+  const detectLocation = useStore((s) => s.detectLocation)
+  const resetToDemoLocation = useStore((s) => s.resetToDemoLocation)
+  const isGps = userLocation.source === 'gps'
+  const detecting = locationStatus === 'detecting'
+
   return (
-    <div className="flex gap-3">
-      <MapPin size={20} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
-      <div>
-        <p className="font-medium">
-          {TOWN.ward}, {TOWN.name}
-        </p>
-        <p className="text-sm text-muted">
-          {TOWN.distanceFromCoastKm} km from the coast · {TOWN.zone}
-        </p>
-        <p className="mt-2 text-[13px] text-muted">Your location is shared only when you send an SOS.</p>
+    <div className="space-y-3">
+      <div className="flex gap-3">
+        <MapPin size={20} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-medium">{userLocation.label}</p>
+            <Badge tone={isGps ? 'safe' : 'neutral'}>{isGps ? 'Live GPS' : 'Demo fallback'}</Badge>
+          </div>
+          {isGps ? (
+            <p className="mt-0.5 font-mono text-xs text-muted">
+              {userLocation.lat.toFixed(4)}, {userLocation.lng.toFixed(4)}
+              {userLocation.accuracyMeters ? ` · ±${userLocation.accuracyMeters} m accuracy` : ''}
+            </p>
+          ) : (
+            <p className="text-sm text-muted">
+              {TOWN.distanceFromCoastKm} km from the coast · {TOWN.zone}
+            </p>
+          )}
+          {locationError && <p className="mt-1.5 text-xs text-warn">{locationError}</p>}
+          <p className="mt-2 text-[13px] text-muted">Your location is shared only when you send an SOS or SMS family.</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant={isGps ? 'secondary' : 'primary'} onClick={() => void detectLocation()} disabled={detecting}>
+          <Navigation size={14} aria-hidden="true" />
+          {detecting ? 'Detecting GPS…' : isGps ? 'Refresh GPS' : 'Use my live location'}
+        </Button>
+        {isGps && (
+          <Button size="sm" variant="ghost" onClick={resetToDemoLocation}>
+            Use Kadalpuram demo
+          </Button>
+        )}
       </div>
     </div>
   )
@@ -489,13 +525,123 @@ const STATUS: Record<FamilyStatus, { label: string; tone: 'safe' | 'warn' | 'dan
   on_the_way: { label: 'On the way', tone: 'neutral' },
 }
 
+function buildSmsLocationHref(phone: string, shelterName: string, lat: number, lng: number, label: string) {
+  const body = `Kavach Alert: My location is ${label} (https://maps.google.com/?q=${lat.toFixed(5)},${lng.toFixed(5)}). Heading to ${shelterName}.`
+  return `sms:${encodeURIComponent(phone)}?body=${encodeURIComponent(body)}`
+}
+
 function Family() {
   const { deaf } = useNeeds()
   const record = useStore((s) => s.record)
   const selected = useStore((s) => s.selectedShelter)
+  const userLocation = useStore((s) => s.userLocation)
+  const familyContacts = useStore((s) => s.familyContacts)
+  const addFamilyContact = useStore((s) => s.addFamilyContact)
+  const removeFamilyContact = useStore((s) => s.removeFamilyContact)
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [relation, setRelation] = useState('Mother')
+  const [phone, setPhone] = useState('')
   const shelter = SHELTERS.find((s) => s.id === selected) ?? SHELTERS[0]
+
+  const submitAdd = () => {
+    if (!name.trim() || !phone.trim()) return
+    addFamilyContact({ name, relation, phone })
+    setName('')
+    setPhone('')
+    setAdding(false)
+  }
+
   return (
     <div onClickCapture={() => record('family')}>
+      <div className="mb-3 rounded-lg border border-line bg-subtle p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Your emergency contacts ({familyContacts.length})
+          </p>
+          <Button size="sm" variant="secondary" onClick={() => setAdding((v) => !v)}>
+            <Plus size={14} aria-hidden="true" /> {adding ? 'Cancel' : 'Add contact'}
+          </Button>
+        </div>
+
+        {adding && (
+          <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-12">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name"
+              aria-label="Contact name"
+              className="h-10 rounded-md border border-line bg-surface px-2.5 text-sm sm:col-span-4"
+            />
+            <select
+              value={relation}
+              onChange={(e) => setRelation(e.target.value)}
+              aria-label="Contact relation"
+              className="h-10 rounded-md border border-line bg-surface px-2 text-sm sm:col-span-3"
+            >
+              <option value="Mother">Mother</option>
+              <option value="Father">Father</option>
+              <option value="Spouse">Spouse</option>
+              <option value="Sibling">Sibling</option>
+              <option value="Caregiver">Caregiver</option>
+              <option value="Friend">Friend</option>
+            </select>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              aria-label="Contact phone"
+              className="h-10 rounded-md border border-line bg-surface px-2.5 text-sm sm:col-span-3"
+            />
+            <Button size="sm" onClick={submitAdd} disabled={!name.trim() || !phone.trim()} className="sm:col-span-2">
+              Save
+            </Button>
+          </div>
+        )}
+
+        {familyContacts.length === 0 ? (
+          <p className="mt-2 text-xs text-muted">Add family or caregiver contacts to call, SMS your live GPS location, and auto-include in SOS.</p>
+        ) : (
+          <div className="mt-2 space-y-1.5">
+            {familyContacts.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">
+                    {c.name} <span className="font-normal text-muted">· {c.relation}</span>
+                  </p>
+                  <p className="font-mono text-xs text-muted">{c.phone}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {!deaf && (
+                    <a
+                      href={`tel:${c.phone}`}
+                      onClick={() => toast(`Calling ${c.name} (${c.phone})`)}
+                      aria-label={`Call ${c.name}`}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-2 text-xs font-medium hover:bg-subtle"
+                    >
+                      <Phone size={13} aria-hidden="true" /> Call
+                    </a>
+                  )}
+                  <a
+                    href={buildSmsLocationHref(c.phone, shelter.short, userLocation.lat, userLocation.lng, userLocation.label)}
+                    onClick={() => toast.success(`Prepared location SMS for ${c.name}`, { description: userLocation.label })}
+                    aria-label={`SMS location to ${c.name}`}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-line px-2 text-xs font-medium hover:bg-subtle"
+                  >
+                    <Share2 size={13} aria-hidden="true" /> SMS location
+                  </a>
+                  <Button size="sm" variant="ghost" aria-label={`Remove ${c.name}`} onClick={() => removeFamilyContact(c.id)}>
+                    <Trash2 size={14} aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {FAMILY.map((f) => {
         const st = STATUS[f.status]
         return (
@@ -527,8 +673,15 @@ function Family() {
           </Row>
         )
       })}
-      <Button className="mt-3 w-full sm:w-auto" onClick={() => toast.success('Sent to everyone (simulated)', { description: `"I'm safe and going to ${shelter.short}."` })}>
-        <MessageSquare size={15} aria-hidden="true" /> Tell everyone I'm going to {shelter.short}
+      <Button
+        className="mt-3 w-full sm:w-auto"
+        onClick={() =>
+          toast.success('Sent to everyone (simulated)', {
+            description: `"I'm safe at ${userLocation.label} and going to ${shelter.short}."${familyContacts.length ? ` (${familyContacts.length} saved contact${familyContacts.length === 1 ? '' : 's'} included)` : ''}`,
+          })
+        }
+      >
+        <MessageSquare size={15} aria-hidden="true" /> Tell everyone I&apos;m going to {shelter.short}
       </Button>
     </div>
   )
@@ -536,8 +689,42 @@ function Family() {
 
 function Contacts() {
   const { deaf } = useNeeds()
+  const familyContacts = useStore((s) => s.familyContacts)
+  const userLocation = useStore((s) => s.userLocation)
+  const selected = useStore((s) => s.selectedShelter)
+  const shelter = SHELTERS.find((s) => s.id === selected) ?? SHELTERS[0]
   return (
     <div>
+      {familyContacts.map((c) => (
+        <Row key={c.id}>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">
+              {c.name} <span className="font-normal text-muted">· {c.relation}</span>
+            </p>
+            <p className="font-mono text-xs text-muted">{c.phone}</p>
+          </div>
+          <div className="flex shrink-0 gap-1">
+            {!deaf && (
+              <a
+                href={`tel:${c.phone}`}
+                onClick={() => toast(`Calling ${c.name} (${c.phone})`)}
+                aria-label={`Call ${c.name}`}
+                className="inline-flex size-8 items-center justify-center rounded-md hover:bg-subtle"
+              >
+                <Phone size={15} aria-hidden="true" />
+              </a>
+            )}
+            <a
+              href={buildSmsLocationHref(c.phone, shelter.short, userLocation.lat, userLocation.lng, userLocation.label)}
+              onClick={() => toast.success(`Prepared location SMS for ${c.name}`, { description: userLocation.label })}
+              aria-label={`SMS location to ${c.name}`}
+              className="inline-flex size-8 items-center justify-center rounded-md hover:bg-subtle"
+            >
+              <MessageSquare size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </Row>
+      ))}
       {CONTACTS.map((c) => (
         <Row key={c.name}>
           <div className="min-w-0">
@@ -659,8 +846,12 @@ function SOS({ size }: { size: Size }) {
   const mode = useStore((s) => s.plan.mode)
   const sentAt = useStore((s) => s.sosSentAt)
   const sosRecord = useStore((s) => s.sosRecord)
+  const userLocation = useStore((s) => s.userLocation)
+  const familyContacts = useStore((s) => s.familyContacts)
+  const selected = useStore((s) => s.selectedShelter)
   const send = useStore((s) => s.sendSOS)
   const cancel = useStore((s) => s.cancelSOS)
+  const shelter = SHELTERS.find((s) => s.id === selected) ?? SHELTERS[0]
   const big = mode === 'crisis' || size === 'lg' || size === 'xl' || size === 'full'
   const label = elderly ? 'Press for help' : deaf ? 'Send text SOS' : 'Send SOS'
   if (sentAt) {
@@ -677,7 +868,28 @@ function SOS({ size }: { size: Size }) {
             </Badge>
           )}
         </div>
-        <p className="mt-1 text-sm text-muted">Your location went to ward volunteer Priya and the control room (simulated). Help usually arrives in 20 to 40 minutes.</p>
+        <p className="mt-1 text-sm text-muted">
+          Sent <span className="font-medium">{userLocation.label}</span> to ward volunteer Priya and the control room (simulated). Help usually arrives in 20 to 40 minutes.
+        </p>
+        {familyContacts.length > 0 && (
+          <div className="mt-2 rounded-md border border-line bg-subtle p-2.5 text-xs">
+            <p className="font-medium">
+              Auto-included {familyContacts.length} family contact{familyContacts.length === 1 ? '' : 's'}:{' '}
+              {familyContacts.map((c) => `${c.name} (${c.relation})`).join(', ')}
+            </p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {familyContacts.map((c) => (
+                <a
+                  key={c.id}
+                  href={buildSmsLocationHref(c.phone, shelter.short, userLocation.lat, userLocation.lng, userLocation.label)}
+                  className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-1 font-medium hover:bg-subtle"
+                >
+                  <Share2 size={12} aria-hidden="true" /> SMS {c.name}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
         <Button size="sm" variant="ghost" className="mt-3" onClick={cancel}>
           Cancel SOS
         </Button>
@@ -691,6 +903,8 @@ function SOS({ size }: { size: Size }) {
       </Button>
       <p className="mt-2 text-[13px] text-muted">
         {deaf ? 'Sends a text with your location. No call needed.' : 'Sends your location to the ward volunteer and the control room.'}
+        {' '}Includes <span className="font-medium">{userLocation.label}</span>
+        {familyContacts.length > 0 ? ` + ${familyContacts.length} family contact${familyContacts.length === 1 ? '' : 's'}` : ''}.
         {profile === 'motor' && (
           <>
             {' '}
