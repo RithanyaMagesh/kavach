@@ -119,14 +119,18 @@ function WidgetCard({ w, className }: { w: PlanWidget; className: string }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25, ease: 'easeOut' }}
-      className={`relative col-span-12 min-w-0 rounded-xl border bg-surface p-4 sm:p-5 ${drawing ? 'border-dashed border-line-strong' : danger ? 'border-danger/50' : 'border-line'} ${className}`}
+      className={`group relative col-span-12 min-w-0 rounded-xl border bg-surface p-4 sm:p-5 ${drawing ? 'border-dashed border-line-strong' : danger ? 'border-danger/50' : 'border-line'} ${className}`}
     >
       <header className="mb-3 flex items-center justify-between gap-2">
         <h3 className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-muted">
           <span className={danger ? 'text-danger-text' : ''}>{ICONS[w.id]}</span>
           <span className="truncate">{meta.title}</span>
         </h3>
-        <div className="-mr-1.5 flex shrink-0 items-center">
+        <div
+          className={`-mr-1.5 flex shrink-0 items-center transition-opacity ${
+            pinned ? 'opacity-100' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
+          }`}
+        >
           <Button
             size="sm"
             variant="ghost"
@@ -174,12 +178,19 @@ export function Dashboard() {
   const setStep = useStore((s) => s.setStep)
   const device = useStore((s) => s.device)
   const sosSent = useStore((s) => s.sosSentAt !== null)
+  const [showAllCalm, setShowAllCalm] = useState(false)
   // On phones in a crisis the SOS button is pinned to the bottom of the screen instead.
   const stickySOS = plan.mode === 'crisis' && !sosSent && (device === 'phone' || plan.stepMode)
+
+  const canCompactCalm = plan.intent === 'home' && plan.mode === 'calm' && plan.widgets.length > 10
+  const secondarySteps = new Set(['people', 'status'])
+  const secondaryCount = canCompactCalm ? plan.widgets.filter((w) => secondarySteps.has(w.step)).length : 0
+
   return (
     <LayoutGroup>
       <div className="space-y-8">
         {plan.steps.map((step, i) => {
+          if (canCompactCalm && !showAllCalm && secondarySteps.has(step.id)) return null
           const items = plan.widgets.filter((w) => w.step === step.id && !(stickySOS && w.id === 'sos'))
           if (items.length === 0) return null
           const xl = justify(items, XL_BASE)
@@ -202,24 +213,45 @@ export function Dashboard() {
               </div>
               {!collapsed && (
                 <>
-                <div className="grid grid-cols-12 gap-4">
-                  <AnimatePresence mode="popLayout">
-                    {items.map((w, k) => (
-                      <WidgetCard key={w.id} w={w} className={`${MD[md[k]]} ${XL[xl[k]]}`} />
-                    ))}
-                  </AnimatePresence>
-                </div>
-                {plan.stepMode && isCurrent && i < plan.steps.length - 1 && (
-                  <Button variant="primary" size="xl" className="mt-4" onClick={() => setStep(i + 1)}>
-                    Next: {plan.steps[i + 1].label}
-                  </Button>
-                )}
+                  <div className="grid grid-cols-12 gap-4">
+                    <AnimatePresence mode="popLayout">
+                      {items.map((w, k) => (
+                        <WidgetCard key={w.id} w={w} className={`${MD[md[k]]} ${XL[xl[k]]}`} />
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                  {plan.stepMode && isCurrent && i < plan.steps.length - 1 && (
+                    <Button variant="primary" size="xl" className="mt-4" onClick={() => setStep(i + 1)}>
+                      Next: {plan.steps[i + 1].label}
+                    </Button>
+                  )}
                 </>
               )}
             </section>
           )
         })}
+
+        {canCompactCalm && secondaryCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3">
+            <div className="text-sm">
+              <p className="font-medium text-ink">
+                {showAllCalm
+                  ? `Showing all ${plan.widgets.length} calm-mode widgets`
+                  : `Focused on your top ${plan.widgets.length - secondaryCount} daily preparedness widgets`}
+              </p>
+              <p className="text-xs text-muted">
+                {showAllCalm
+                  ? 'People, contacts, supplies, utility status, and past alerts are expanded below.'
+                  : `${secondaryCount} additional widgets (Family, Contacts, Helplines, Medicines, Kit, Utilities & Past Alerts) are tucked away to keep this screen calm.`}
+              </p>
+            </div>
+            <Button size="md" variant="secondary" aria-expanded={showAllCalm} onClick={() => setShowAllCalm((v) => !v)}>
+              {showAllCalm ? 'Show fewer widgets' : `Show all ${plan.widgets.length} widgets (+${secondaryCount} more)`}
+            </Button>
+          </div>
+        )}
       </div>
     </LayoutGroup>
   )
 }
+

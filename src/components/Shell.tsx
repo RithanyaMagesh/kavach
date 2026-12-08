@@ -197,6 +197,15 @@ export function MobileNav() {
 function CommandBar() {
   const runQuery = useStore((s) => s.runQuery)
   const aiStatus = useStore((s) => s.aiStatus)
+  const alert = useStore((s) => s.alert)
+  const fireAlert = useStore((s) => s.fireAlert)
+  const endAlert = useStore((s) => s.endAlert)
+  const mode = useStore((s) => s.plan.mode)
+  const widgetCount = useStore((s) => s.plan.widgets.length)
+  const inspectorOpen = useStore((s) => s.inspectorOpen)
+  const setInspector = useStore((s) => s.setInspector)
+  const demoBarOpen = useStore((s) => s.demoBarOpen)
+  const toggleDemoBar = useStore((s) => s.toggleDemoBar)
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
   const recRef = useRef<SpeechRecognitionInstance | null>(null)
@@ -281,55 +290,98 @@ function CommandBar() {
 
   return (
     <div className="min-w-0 flex-1">
-      <form onSubmit={submit} className="flex gap-2" role="search">
-        <label htmlFor="command-input" className="sr-only">
-          Tell Kavach what&apos;s happening
-        </label>
-        <div className="relative min-w-0 flex-1">
-          <Sparkles size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <input
-            id="command-input"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={listening ? 'Listening… speak now' : 'Water is entering my house'}
-            autoComplete="off"
-            className="h-11 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[15px] text-ink placeholder:text-muted focus:border-primary focus:outline-2 focus:outline-primary"
-          />
-        </div>
-        <Button
-          size="lg"
-          variant={listening ? 'danger' : 'ghost'}
-          className="!px-3"
-          onClick={toggleVoice}
-          aria-label={listening ? 'Stop listening' : 'Speak instead of typing'}
-          aria-pressed={listening}
-          title={listening ? 'Stop listening' : 'Speak your request'}
-        >
-          {listening ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-        </Button>
-        <Button size="lg" variant="primary" type="submit">
-          Go
-        </Button>
-      </form>
-      <div className="mt-2 flex gap-2 overflow-x-auto pb-0.5">
-        {SUGGESTIONS.map((s) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <form onSubmit={submit} className="flex min-w-[240px] flex-1 gap-2" role="search">
+          <label htmlFor="command-input" className="sr-only">
+            Tell Kavach what&apos;s happening
+          </label>
+          <div className="relative min-w-0 flex-1">
+            <Sparkles size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" aria-hidden="true" />
+            <input
+              id="command-input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={listening ? 'Listening… speak now' : 'Describe your situation (e.g., "Water is entering my house")'}
+              autoComplete="off"
+              className="h-10 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-muted focus:border-primary focus:outline-2 focus:outline-primary"
+            />
+          </div>
           <Button
-            key={s.text}
-            size="sm"
-            onClick={() => {
-              setText(s.text)
-              runQuery(s.text)
-            }}
+            size="md"
+            variant={listening ? 'danger' : 'secondary'}
+            className="!h-10 !px-3"
+            onClick={toggleVoice}
+            aria-label={listening ? 'Stop listening' : 'Speak instead of typing'}
+            aria-pressed={listening}
+            title={listening ? 'Stop listening' : 'Speak your request'}
           >
-            {s.text}
+            {listening ? <MicOff size={17} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
           </Button>
-        ))}
-        {aiStatus === 'thinking' && (
-          <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted">
-            <Cpu size={14} aria-hidden="true" /> AI planner refining…
-          </span>
-        )}
+          <Button size="md" variant="primary" type="submit" className="!h-10">
+            Go
+          </Button>
+        </form>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          {alert.active ? (
+            <Button size="md" variant="secondary" className="!h-10" onClick={endAlert}>
+              End alert
+            </Button>
+          ) : (
+            <Button size="md" variant="outline-danger" className="!h-10" onClick={fireAlert}>
+              <Siren size={16} aria-hidden="true" />
+              <span>Simulate cyclone alert</span>
+            </Button>
+          )}
+          <Button
+            size="md"
+            variant="secondary"
+            className="!h-10"
+            aria-expanded={inspectorOpen}
+            onClick={() => setInspector(!inspectorOpen)}
+            title="Inspect the generated layout plan JSON and action trail"
+          >
+            <Cpu size={15} aria-hidden="true" />
+            <span className="hidden sm:inline">Layout plan</span>
+            <span className="rounded bg-subtle px-1.5 py-0.5 font-mono text-xs text-muted tnum">{widgetCount}</span>
+          </Button>
+          <Button
+            size="md"
+            variant="ghost"
+            className="!h-10"
+            aria-expanded={demoBarOpen}
+            onClick={toggleDemoBar}
+            title="Toggle profile switcher and accessibility check (Shift+D)"
+          >
+            <Accessibility size={16} aria-hidden="true" />
+            <span className="hidden md:inline">Profiles &amp; test</span>
+          </Button>
+        </div>
       </div>
+
+      {mode !== 'crisis' && (
+        <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <span className="shrink-0 text-xs text-muted">Try:</span>
+          {SUGGESTIONS.map((s) => (
+            <Button
+              key={s.text}
+              size="sm"
+              className="!h-7 !px-2.5 !text-xs"
+              onClick={() => {
+                setText(s.text)
+                runQuery(s.text)
+              }}
+            >
+              {s.text}
+            </Button>
+          ))}
+          {aiStatus === 'thinking' && (
+            <span className="inline-flex items-center gap-1.5 px-2 text-xs text-muted">
+              <Cpu size={14} aria-hidden="true" /> AI planner refining…
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -338,9 +390,9 @@ function ProfilePicker() {
   const profile = useStore((s) => s.profile)
   const setProfile = useStore((s) => s.setProfile)
   return (
-    <div className="shrink-0">
-      <p id="profile-label" className="mb-1 text-xs font-medium text-muted">
-        View as
+    <div className="flex flex-wrap items-center gap-2">
+      <p id="profile-label" className="text-xs font-medium text-muted">
+        View as:
       </p>
       <div role="radiogroup" aria-labelledby="profile-label" className="hidden rounded-lg border border-line bg-surface p-0.5 md:inline-flex">
         {PROFILES.map((p) => (
@@ -350,7 +402,7 @@ function ProfilePicker() {
             role="radio"
             aria-checked={profile === p.id}
             onClick={() => setProfile(p.id)}
-            className={`rounded-md px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors ${profile === p.id ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink'}`}
+            className={`rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors ${profile === p.id ? 'bg-primary text-on-primary' : 'text-muted hover:text-ink'}`}
           >
             {p.label}
           </button>
@@ -360,7 +412,7 @@ function ProfilePicker() {
         aria-labelledby="profile-label"
         value={profile}
         onChange={(e) => setProfile(e.target.value as ProfileId)}
-        className="h-9 rounded-lg border border-line bg-surface px-2 text-sm text-ink md:hidden"
+        className="h-8 rounded-lg border border-line bg-surface px-2 text-xs text-ink md:hidden"
       >
         {PROFILES.map((p) => (
           <option key={p.id} value={p.id}>
@@ -386,15 +438,23 @@ function ActiveAdaptationStrip() {
   if (a.elderly) active.push('Elderly')
   const label = active.length > 0 ? active.join(' + ') : 'Standard'
 
-  const editMedicalCard = () => {
-    navigate('medical_card')
-  }
-
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 px-4 py-1.5 text-xs text-muted sm:px-6">
-      <span>
-        Tailored for: <strong className="font-medium text-ink">{label}</strong>
-      </span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span>
+          Tailored for: <strong className="font-medium text-ink">{label}</strong>
+        </span>
+        {(a.wheelchair || a.blind) && (
+          <span className="hidden sm:inline">
+            · Keys: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next, <kbd className="font-mono">S</kbd> SOS
+            {a.blind ? (
+              <>
+                , <kbd className="font-mono">R</kbd> read aloud
+              </>
+            ) : null}
+          </span>
+        )}
+      </div>
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -404,10 +464,10 @@ function ActiveAdaptationStrip() {
           }}
           className="underline underline-offset-4 transition-colors hover:text-ink"
         >
-          &lt;- Change setup
+          Change setup
         </button>
-        <button type="button" onClick={editMedicalCard} className="underline underline-offset-4 transition-colors hover:text-ink">
-          Edit in Medical Card
+        <button type="button" onClick={() => navigate('medical_card')} className="underline underline-offset-4 transition-colors hover:text-ink">
+          Medical card
         </button>
       </div>
     </div>
@@ -415,19 +475,13 @@ function ActiveAdaptationStrip() {
 }
 
 export function TopBar() {
-  const alert = useStore((s) => s.alert)
   const checkedAt = useStore((s) => s.checkedAt)
-  const fireAlert = useStore((s) => s.fireAlert)
-  const endAlert = useStore((s) => s.endAlert)
-  const profile = useStore((s) => s.profile)
-  const prefs = useStore((s) => s.prefs)
   const contrast = useStore((s) => s.contrast)
   const setContrast = useStore((s) => s.setContrast)
   const demoBarOpen = useStore((s) => s.demoBarOpen)
   const resetToLanding = useStore((s) => s.resetToLanding)
   const connectionStatus = useStore((s) => s.connectionStatus)
   const mode = useStore((s) => s.plan.mode)
-  const needs = accessibilityNeedsOf(profile, prefs)
   const [axeViolations, setAxeViolations] = useState<number | null>(null)
   const [axeRunning, setAxeRunning] = useState(false)
 
@@ -469,16 +523,12 @@ export function TopBar() {
       {demoBarOpen && (
         <div className="border-b border-line bg-subtle/60 px-4 py-2 text-xs text-muted sm:px-6" role="region" aria-label="Demo controls">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="lg:hidden">
-                <ShieldCheck size={16} className="text-ink" aria-hidden="true" />
-              </span>
-              <RefreshCw size={13} aria-hidden="true" className="hidden sm:block" />
-              <span className="truncate">
-                Demo controls · {connLabel} · Checked {clock(checkedAt)}
-              </span>
-            </div>
+            <ProfilePicker />
             <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <span className="hidden items-center gap-1.5 pr-1 text-xs text-muted xl:inline-flex">
+                <RefreshCw size={12} aria-hidden="true" />
+                {connLabel} · {clock(checkedAt)}
+              </span>
               {mode === 'crisis' && (
                 <Button
                   size="sm"
@@ -496,47 +546,67 @@ export function TopBar() {
                 <span>{axeViolations === null ? 'Run axe-core' : `axe: ${axeViolations} violation${axeViolations === 1 ? '' : 's'}`}</span>
               </Button>
               <Button size="sm" variant="ghost" onClick={resetToLanding}>
-                Reset to Landing
+                Landing page
               </Button>
-              {alert.active ? (
-                <Button size="sm" onClick={endAlert}>
-                  End alert (demo)
-                </Button>
-              ) : (
-                <Button size="sm" variant="outline-danger" onClick={fireAlert}>
-                  <Siren size={15} aria-hidden="true" />
-                  <span className="hidden sm:inline">Simulate cyclone alert</span>
-                  <span className="sm:hidden">Alert</span>
-                </Button>
-              )}
             </div>
-          </div>
-          <div className="mt-2 border-t border-line/60 pt-2">
-            <ProfilePicker />
           </div>
         </div>
       )}
-      <div className="flex flex-col gap-3 px-4 py-3 sm:px-6 md:flex-row md:items-start">
+      <div className="px-4 py-2.5 sm:px-6">
         <CommandBar />
       </div>
       <ActiveAdaptationStrip />
-      {(needs.wheelchair || needs.blind) && (
-        <p className="px-4 pb-2 text-xs text-muted sm:px-6">
-          Keyboard: <kbd className="font-mono">/</kbd> type, <kbd className="font-mono">N</kbd> next step, <kbd className="font-mono">S</kbd> send SOS{needs.blind ? <>, <kbd className="font-mono">R</kbd> read aloud</> : null}
-        </p>
-      )}
     </header>
   )
 }
 
 export function PlanHeader() {
   const plan = useStore((s) => s.plan)
+  const rate = useStore((s) => s.rate)
+  const setInspector = useStore((s) => s.setInspector)
   const crisis = plan.mode === 'crisis'
   return (
-    <div className="min-w-0">
-      {plan.query && <p className="mb-1 text-sm text-muted">You said: “{plan.query}”</p>}
-      <h1 id="dashboard-heading" tabIndex={-1} className={`font-semibold tracking-tight outline-none ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>{plan.headline}</h1>
-      <p className={`mt-2 max-w-2xl ${crisis ? 'text-lg' : 'text-base'} text-muted`}>{plan.sub}</p>
+    <div className="min-w-0 space-y-2">
+      <div>
+        {plan.query && <p className="mb-1 text-sm text-muted">You said: “{plan.query}”</p>}
+        <h1 id="dashboard-heading" tabIndex={-1} className={`font-semibold tracking-tight outline-none ${crisis ? 'text-4xl text-ink sm:text-5xl' : 'text-3xl sm:text-4xl'}`}>
+          {plan.headline}
+        </h1>
+        <p className={`mt-1.5 max-w-2xl ${crisis ? 'text-lg' : 'text-base'} text-muted`}>{plan.sub}</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface/70 px-3 py-2 text-xs text-muted">
+        <p className="min-w-0 flex-1">
+          <strong className="font-medium text-ink">Why this layout:</strong> {plan.reason}
+        </p>
+        <div className="flex shrink-0 items-center gap-2">
+          {!crisis && (
+            <span className="inline-flex items-center gap-1">
+              <span>Helpful?</span>
+              <button
+                type="button"
+                onClick={() => rate(true)}
+                className="rounded px-1.5 py-0.5 font-medium text-ink underline-offset-2 hover:bg-subtle hover:underline"
+              >
+                Yes
+              </button>
+              <button
+                type="button"
+                onClick={() => rate(false)}
+                className="rounded px-1.5 py-0.5 font-medium text-ink underline-offset-2 hover:bg-subtle hover:underline"
+              >
+                Too busy
+              </button>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setInspector(true)}
+            className="font-mono text-xs text-ink underline underline-offset-4 hover:opacity-80"
+          >
+            View JSON ({plan.widgets.length})
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

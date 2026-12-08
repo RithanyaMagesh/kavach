@@ -46,11 +46,7 @@ export function Landing() {
   const skipToApp = useStore((s) => s.skipToApp)
   const reduced = Boolean(useReducedMotion())
   const startQuestionnaire = () => {
-    try {
-      speakQuestionSync(0)
-    } catch {
-      /* ignore speech errors */
-    }
+    speakQuestionSync(0)
     setEntryStage('questionnaire')
   }
 
@@ -120,7 +116,7 @@ export function Landing() {
             </motion.div>
           </div>
 
-          <div className="pointer-events-none relative z-10 -mt-6 grid grid-cols-1 items-end gap-6 md:grid-cols-12 lg:-mt-20">
+          <div className="relative z-10 -mt-6 grid grid-cols-1 items-end gap-6 md:grid-cols-12 lg:-mt-20">
             <div className="md:col-span-4">
               <CharacterStage
                 src="/art/hero-siren.png"
