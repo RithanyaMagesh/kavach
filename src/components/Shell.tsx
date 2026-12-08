@@ -1,4 +1,5 @@
 import {
+  Accessibility,
   Check,
   Cpu,
   House,
@@ -425,6 +426,34 @@ export function TopBar() {
   const connectionStatus = useStore((s) => s.connectionStatus)
   const mode = useStore((s) => s.plan.mode)
   const needs = accessibilityNeedsOf(profile, prefs)
+  const [axeViolations, setAxeViolations] = useState<number | null>(null)
+  const [axeRunning, setAxeRunning] = useState(false)
+
+  const runAxeCheck = async () => {
+    setAxeRunning(true)
+    const id = toast.loading('Running axe-core accessibility check…')
+    try {
+      const axe = (await import('axe-core')).default
+      const results = await axe.run(document.body)
+      const count = results.violations.reduce((n, v) => n + v.nodes.length, 0)
+      setAxeViolations(count)
+      if (count === 0) {
+        toast.success('axe: 0 violations', { id, description: `${results.passes.length} automated WCAG rules passed.` })
+      } else {
+        toast.error(`axe: ${count} violation${count > 1 ? 's' : ''}`, {
+          id,
+          description: results.violations
+            .slice(0, 3)
+            .map((v) => v.help)
+            .join(' · '),
+        })
+      }
+    } catch {
+      toast.error('axe-core check failed', { id })
+    } finally {
+      setAxeRunning(false)
+    }
+  }
   const connLabel =
     connectionStatus === 'live'
       ? 'Live'
@@ -460,6 +489,10 @@ export function TopBar() {
                   <span className="hidden sm:inline">{contrast === 'daylight' ? 'Dark crisis' : 'Daylight contrast'}</span>
                 </Button>
               )}
+              <Button size="sm" variant="ghost" onClick={runAxeCheck} disabled={axeRunning}>
+                <Accessibility size={15} aria-hidden="true" />
+                <span>{axeViolations === null ? 'Run axe-core' : `axe: ${axeViolations} violation${axeViolations === 1 ? '' : 's'}`}</span>
+              </Button>
               <Button size="sm" variant="ghost" onClick={resetToLanding}>
                 Reset to Landing
               </Button>

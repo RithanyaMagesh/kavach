@@ -23,7 +23,7 @@ On a normal day it's a calm safety home with 20 widgets. When an alert arrives, 
 Try it:
 
 1. Click **Simulate cyclone alert**. The screen switches to crisis mode: alert and countdown, then "Do this now", then the shelter and route, then help.
-2. Switch **View as** to **Deaf**: the siren becomes a full-screen visual alert with vibration, a sign-language video slot and captions, and every call button becomes text.
+2. Switch **View as** to **Deaf** (or select Deaf in the 4-question setup): the siren becomes a full-screen visual alert with vibration, a synchronized visual cue & live-caption guidance panel (structured to host ISL video streams in production), and every call button becomes text.
 3. Switch to **Wheelchair**: only step-free shelters and routes, and accessible transport appears.
 4. Switch to **Elderly** or **Low vision**: fewer, larger widgets, simple words, one step at a time, read aloud.
 5. Narrow the window to phone width: crisis mode shrinks to the alert, the next step and a fixed SOS button.
@@ -78,6 +78,11 @@ npm run dev
 
 Build: `npm run build` (output in `dist/`).
 
+## Deployment
+
+- **Frontend (`/`)**: Deploys as a static Vite SPA on **Vercel** (set `VITE_API_URL` if connecting to a live backend; works 100% offline when unset).
+- **Backend (`/server`)**: Runs as a long-lived Node.js + Fastify + SSE service on **Render / Railway / Fly.io** connected to **Neon / Lakebase Postgres** (`DATABASE_URL`, `ADMIN_TOKEN`, `FRONTEND_ORIGIN`, `PORT`). The static Control Room is served at `/admin/`.
+
 ## Optional AI planner
 
 The app works fully without an AI key. To let an LLM refine layouts, deploy to Vercel and set:
@@ -93,7 +98,7 @@ The route is `api/plan.ts`.
 
 ## Accessibility
 
-- Automated check built in: click **Accessibility check** (axe-core). Calm, crisis and the deaf alert pass with 0 violations.
+- Automated check built in: press `Shift+D` to open Demo controls and click **Run axe-core**. Landing, Questionnaire, Calm, Crisis, Deaf, Blind, and Multi-Need screens pass with 0 violations.
 - The deaf alert pulses once per second, under the 3 flashes per second limit (WCAG 2.3.1).
 - Respects `prefers-reduced-motion`.
 - Keyboard: `/` focus the command bar, `N` next step, `S` send SOS in a crisis.
