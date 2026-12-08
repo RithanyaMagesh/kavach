@@ -300,28 +300,28 @@ export function Questionnaire() {
         </div>
       </header>
 
-      <div className="mx-auto w-full max-w-3xl px-6">
-        <div
-          className="h-[2px] w-full overflow-hidden bg-[#E6E2D8]"
-          role="progressbar"
-          aria-label="Questionnaire progress"
-          aria-valuenow={step + 1}
-          aria-valuemin={1}
-          aria-valuemax={4}
-        >
-          <motion.div
-            className="h-full origin-left bg-[#1F4D3A]"
-            initial={false}
-            animate={{ scaleX: (step + 1) / 4 }}
-            transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 28 }}
-          />
+      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start px-6 pt-2 pb-14">
+        <div className="mb-8 sm:mb-10">
+          <div
+            className="h-[2px] w-full overflow-hidden bg-[#E6E2D8]"
+            role="progressbar"
+            aria-label="Questionnaire progress"
+            aria-valuenow={step + 1}
+            aria-valuemin={1}
+            aria-valuemax={4}
+          >
+            <motion.div
+              className="h-full origin-left bg-[#1F4D3A]"
+              initial={false}
+              animate={{ scaleX: (step + 1) / 4 }}
+              transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 220, damping: 28 }}
+            />
+          </div>
+          <p className="mt-2 font-mono text-[11px] text-[#5C5852]" aria-live="polite">
+            {voiceMuted ? 'Voice muted · Press M to unmute' : 'Auto-reading active · Press R to repeat, M to mute'}
+          </p>
         </div>
-        <p className="mt-2 font-mono text-[11px] text-[#5C5852]" aria-live="polite">
-          {voiceMuted ? 'Voice muted · Press M to unmute' : 'Auto-reading active · Press R to repeat, M to mute'}
-        </p>
-      </div>
 
-      <main id="main" className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-start px-6 pt-8 pb-14 sm:pt-12">
         <AnimatePresence mode="wait" custom={direction}>
           <motion.div
             key={current.id}

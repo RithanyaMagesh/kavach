@@ -164,7 +164,7 @@ export function MobileNav() {
   const setStep = useStore((s) => s.setStep)
   if (plan.guided) {
     return (
-      <div className="flex gap-2 overflow-x-auto border-b border-line px-4 py-2 lg:hidden" aria-label="Steps">
+      <nav className="flex gap-2 overflow-x-auto border-b border-line px-4 py-2 lg:hidden" aria-label="Steps">
         {plan.steps
           .filter((s) => s.id !== 'pinned')
           .map((s, i) => (
@@ -175,18 +175,18 @@ export function MobileNav() {
         <Button size="sm" variant="ghost" onClick={() => navigate('home')}>
           Overview
         </Button>
-      </div>
+      </nav>
     )
   }
   return (
-    <div className="flex gap-2 overflow-x-auto border-b border-line px-4 py-2 lg:hidden" aria-label="Views">
+    <nav className="flex gap-2 overflow-x-auto border-b border-line px-4 py-2 lg:hidden" aria-label="Views">
       {VIEWS.map((v) => (
         <Button key={v.intent} size="sm" variant={plan.intent === v.intent ? 'primary' : 'secondary'} onClick={() => navigate(v.intent)}>
           {v.icon}
           {v.label}
         </Button>
       ))}
-    </div>
+    </nav>
   )
 }
 
@@ -452,6 +452,7 @@ export function TopBar() {
                 <Button
                   size="sm"
                   variant="ghost"
+                  aria-label={contrast === 'daylight' ? 'Switch to dark crisis' : 'Switch to daylight contrast'}
                   aria-pressed={contrast === 'daylight'}
                   onClick={() => setContrast(contrast === 'daylight' ? 'auto' : 'daylight')}
                 >
