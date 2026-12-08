@@ -28,12 +28,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const base = process.env.LLM_BASE_URL ?? 'https://api.openai.com/v1'
   const model = process.env.LLM_MODEL ?? 'gpt-4o-mini'
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 4000)
 
   try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body
     const r = await fetch(`${base.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      signal: controller.signal,
       body: JSON.stringify({
         model,
         temperature: 0.2,
@@ -58,5 +61,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json(JSON.parse(text))
   } catch {
     return res.status(500).json({ error: 'Planner error' })
+  } finally {
+    clearTimeout(timer)
   }
 }

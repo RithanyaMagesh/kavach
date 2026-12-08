@@ -202,7 +202,6 @@ function Shelters({ size }: { size: Size }) {
   const liveShelters = useStore((s) => s.liveShelters)
   const selectShelter = useStore((s) => s.selectShelter)
   const checkinShelter = useStore((s) => s.checkinShelter)
-  const record = useStore((s) => s.record)
   const list = useMemo(() => {
     const merge = (s: Shelter): Shelter => {
       const live = liveShelters[s.id]
@@ -247,7 +246,6 @@ function Shelters({ size }: { size: Size }) {
                   size={mode === 'crisis' && isSel ? 'lg' : 'sm'}
                   variant={isSel ? 'primary' : 'secondary'}
                   onClick={() => {
-                    record('shelters', s.id)
                     selectShelter(s.id)
                     document.getElementById('widget-route_map')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
                   }}

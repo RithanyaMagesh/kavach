@@ -66,6 +66,7 @@ interface Store {
   prefs: Prefs
   checklist: Record<string, boolean>
   alert: AlertState
+  serverAlertId: string | null
   width: number
   device: DeviceClass
   history: HistoryItem[]
@@ -198,11 +199,13 @@ export function accessibilityNeedsOf(profile: ProfileId, prefs: Prefs): Accessib
   }
 }
 
-function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt'>): PlanContext {
+function contextOf(
+  s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'alert' | 'checklist' | 'sosSentAt' | 'liveShelters'>,
+): PlanContext {
   const r = readyScoreOf(s.checklist)
   const needList = needsOf(s.profile, s.prefs)
   const needs = accessibilityNeedsOf(s.profile, s.prefs)
-  const rec = recommendedShelter(needList)
+  const rec = recommendedShelter(needList, s.liveShelters)
   return {
     device: s.device,
     width: s.width,
@@ -216,7 +219,7 @@ function contextOf(s: Pick<Store, 'device' | 'width' | 'profile' | 'prefs' | 'al
     familySafe: FAMILY.filter((f) => f.status === 'safe').length,
     familyTotal: FAMILY.length,
     sosSent: s.sosSentAt !== null,
-    matchingShelters: matchingShelters(needList).length,
+    matchingShelters: matchingShelters(needList, s.liveShelters).length,
     recommendedShelter: rec.short,
     recommendedDistance: rec.distanceM,
   }
@@ -246,6 +249,7 @@ const initialPlan = buildPlan(
     alert: initialAlert,
     checklist: initialChecklist,
     sosSentAt: null,
+    liveShelters: {},
   }),
   { source: 'nav' },
 )
@@ -312,6 +316,7 @@ export const useStore = create<Store>((set, get) => {
     prefs: initialPrefs,
     checklist: initialChecklist,
     alert: initialAlert,
+    serverAlertId: null,
     width: initialWidth,
     device: deviceFor(initialWidth),
     history: [{ at: Date.now(), intent: 'home', label: 'Overview', source: 'nav', widgets: initialPlan.widgets.length }],
@@ -350,7 +355,7 @@ export const useStore = create<Store>((set, get) => {
       set({ inferred: null })
       const needs = accessibilityNeedsOf(get().profile, get().prefs)
       if (plan.urgency === 'critical' && needs.deaf) vibrate([300, 150, 300])
-      if (plan.urgency === 'critical' && (needs.lowVision || needs.blind)) speak(`${plan.headline}. ${plan.sub}`)
+      if (plan.urgency === 'critical' && !needs.deaf && (needs.lowVision || needs.blind)) speak(`${plan.headline}. ${plan.sub}`)
       if (aiEnabled) {
         set({ aiStatus: 'thinking' })
         refineWithAI(plan, text, contextOf(get())).then((ai) => {
@@ -396,11 +401,31 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setProfile: (p) => {
-      set({ profile: p, selectedShelter: recommendedShelter(needsOf(p, get().prefs)).id })
+      const s = get()
+      const syncedNeeds: Need[] =
+        p === 'deaf'
+          ? ['deaf']
+          : p === 'lowvision'
+            ? ['lowvision']
+            : p === 'blind'
+              ? ['blind']
+              : p === 'motor'
+                ? ['wheelchair']
+                : p === 'elderly'
+                  ? ['elderly']
+                  : []
+      const prefs = { ...s.prefs, needs: syncedNeeds }
+      const contrast: ContrastMode = p === 'lowvision' ? 'daylight' : 'auto'
+      set({
+        profile: p,
+        prefs,
+        contrast,
+        selectedShelter: recommendedShelter(syncedNeeds, s.liveShelters).id,
+      })
       persist()
       get().replan('profile')
-      const s = get()
-      if (s.alert.active && s.plan.mode === 'crisis') announceCrisis()
+      const cur = get()
+      if (cur.alert.active && cur.plan.mode === 'crisis') announceCrisis()
     },
 
     setContrast: (contrast) => {
@@ -475,12 +500,22 @@ export const useStore = create<Store>((set, get) => {
 
     toggleNeed: (n) => {
       const s = get()
-      const needs = s.prefs.needs.includes(n) ? s.prefs.needs.filter((x) => x !== n) : [...s.prefs.needs, n]
-      const nextProfile: ProfileId = needs.length > 1 ? 'custom' : s.profile
+      const current = needsOf(s.profile, s.prefs)
+      const needs = current.includes(n) ? current.filter((x) => x !== n) : [...current, n]
+      const nextProfile: ProfileId =
+        needs.length === 0
+          ? 'default'
+          : needs.length > 1
+            ? 'custom'
+            : needs[0] === 'wheelchair'
+              ? 'motor'
+              : needs[0]
+      const contrast: ContrastMode = needs.includes('lowvision') ? 'daylight' : 'auto'
       set({
         profile: nextProfile,
+        contrast,
         prefs: { ...s.prefs, needs },
-        selectedShelter: recommendedShelter(needsOf(nextProfile, { ...s.prefs, needs })).id,
+        selectedShelter: recommendedShelter(needs, s.liveShelters).id,
       })
       persist()
       get().replan('feedback')
@@ -489,6 +524,8 @@ export const useStore = create<Store>((set, get) => {
     record: (key, detail) => {
       const now = Date.now()
       const s = get()
+      const last = s.interactions[s.interactions.length - 1]
+      if (last && now - last.at < 200) return
       const interactions = [...s.interactions.filter((x) => now - x.at < 60_000), { key, at: now, detail }]
       set({ interactions })
       if (s.inferred || now < s.inferredCooldown || s.plan.mode === 'crisis') return
@@ -655,11 +692,13 @@ export const useStore = create<Store>((set, get) => {
         liveShelters[sh.id] = { occupied: sh.occupied, open: sh.open, note: sh.note }
       }
       const prevActive = get().alert.active
+      const prevId = get().serverAlertId
+      const nextId = state.activeAlert?.active ? state.activeAlert.id : null
       const alertState = state.activeAlert?.active
         ? { active: true, issuedAt: state.activeAlert.issuedAt, landfallAt: state.activeAlert.landfallAt }
         : { active: false, issuedAt: 0, landfallAt: 0 }
-      set({ serverOffset: offset, liveShelters, alert: alertState, checkedAt: Date.now() })
-      if (!prevActive && alertState.active) {
+      set({ serverOffset: offset, liveShelters, alert: alertState, serverAlertId: nextId, checkedAt: Date.now() })
+      if (alertState.active && (!prevActive || prevId !== nextId)) {
         set({ entryStage: 'app' })
         apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
         announceCrisis()
@@ -679,10 +718,13 @@ export const useStore = create<Store>((set, get) => {
       } else if (event === 'alert.issued' || event === 'alert.created') {
         const d = data as { alert?: ServerAlert; serverNow?: number } | null
         if (!d?.alert) return
+        const s = get()
+        if (s.alert.active && s.serverAlertId === d.alert.id) return
         set({
           entryStage: 'app',
-          serverOffset: d.serverNow ? d.serverNow - Date.now() : get().serverOffset,
+          serverOffset: d.serverNow ? d.serverNow - Date.now() : s.serverOffset,
           alert: { active: true, issuedAt: d.alert.issuedAt, landfallAt: d.alert.landfallAt },
+          serverAlertId: d.alert.id,
           sosSentAt: null,
           walkedM: 0,
           walking: false,
@@ -692,7 +734,7 @@ export const useStore = create<Store>((set, get) => {
         apply(build('cyclone_evacuation', 'alert'), { blueprint: false })
         announceCrisis()
       } else if (event === 'alert.ended') {
-        set({ alert: { active: false, issuedAt: 0, landfallAt: 0 }, deafOverlay: false, sosSentAt: null, sosRecord: null })
+        set({ alert: { active: false, issuedAt: 0, landfallAt: 0 }, serverAlertId: null, deafOverlay: false, sosSentAt: null, sosRecord: null })
         apply(build('home', 'nav'), { blueprint: true })
         toast('Alert ended by control room')
       } else if (event === 'sos.created' || event === 'sos.updated') {
@@ -754,7 +796,7 @@ export const useStore = create<Store>((set, get) => {
               : selectedNeeds[0]
       const prefs = { ...s.prefs, needs: selectedNeeds }
       const contrast: ContrastMode = selectedNeeds.includes('lowvision') ? 'daylight' : 'auto'
-      const nextShelter = recommendedShelter(needsOf(profile, prefs)).id
+        const nextShelter = recommendedShelter(needsOf(profile, prefs), s.liveShelters).id
       const nextCtx = contextOf({
         device: s.device,
         width: s.width,
@@ -763,6 +805,7 @@ export const useStore = create<Store>((set, get) => {
         alert: s.alert,
         checklist: s.checklist,
         sosSentAt: s.sosSentAt,
+        liveShelters: s.liveShelters,
       })
       const nextPlan = buildPlan(s.alert.active ? 'cyclone_evacuation' : 'home', nextCtx, { source: 'profile' })
       set({

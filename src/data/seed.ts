@@ -138,22 +138,34 @@ export const SHELTERS: Shelter[] = [
   },
 ]
 
-export function matchingShelters(needs: Need[]): Shelter[] {
-  const wheelchair = needs.includes('wheelchair')
-  const deaf = needs.includes('deaf')
-  return SHELTERS.filter((s) => s.open && (!wheelchair || s.stepFree)).sort((a, b) => {
-    if (deaf && a.signInterpreter !== b.signInterpreter) return a.signInterpreter ? -1 : 1
-    if (wheelchair && a.accessibleToilet !== b.accessibleToilet) return a.accessibleToilet ? -1 : 1
-    return a.distanceM - b.distanceM
+export type LiveShelterMap = Record<string, { occupied: number; open: boolean; note?: string }>
+
+export function mergeShelters(live?: LiveShelterMap): Shelter[] {
+  if (!live) return SHELTERS
+  return SHELTERS.map((s) => {
+    const ov = live[s.id]
+    return ov ? { ...s, occupied: ov.occupied, open: ov.open, note: ov.note ?? s.note } : s
   })
 }
 
-export function recommendedShelter(needs: Need[]): Shelter {
+export function matchingShelters(needs: Need[], live?: LiveShelterMap): Shelter[] {
+  const wheelchair = needs.includes('wheelchair')
+  const deaf = needs.includes('deaf')
+  return mergeShelters(live)
+    .filter((s) => s.open && (!wheelchair || s.stepFree))
+    .sort((a, b) => {
+      if (deaf && a.signInterpreter !== b.signInterpreter) return a.signInterpreter ? -1 : 1
+      if (wheelchair && a.accessibleToilet !== b.accessibleToilet) return a.accessibleToilet ? -1 : 1
+      return a.distanceM - b.distanceM
+    })
+}
+
+export function recommendedShelter(needs: Need[], live?: LiveShelterMap): Shelter {
   // The recommended shelter is the nearest open one that is step-free and has an
   // accessible toilet, so it works for most people in a hurry.
-  const list = matchingShelters(needs)
+  const list = matchingShelters(needs, live)
   const best = list.find((s) => s.stepFree && s.accessibleToilet) ?? list[0]
-  return best ?? SHELTERS[0]
+  return best ?? mergeShelters(live)[0]
 }
 
 export type FamilyStatus = 'safe' | 'no_response' | 'needs_help' | 'on_the_way'

@@ -13,6 +13,7 @@ export async function streamRoutes(app: FastifyInstance) {
     const origin = req.headers.origin
     const allowOrigin = origin && (origin === config.FRONTEND_ORIGIN || config.FRONTEND_ORIGIN === '*') ? origin : config.FRONTEND_ORIGIN
 
+    reply.hijack()
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache, no-transform',
