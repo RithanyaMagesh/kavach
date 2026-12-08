@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Kavach · Adaptive Disaster Safety",
+  "short_name": "Kavach",
+  "description": "An offline-first disaster safety website that rebuilds itself around your situation, urgency, and accessibility needs.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F5F3EE",
+  "theme_color": "#1F4D3A",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
