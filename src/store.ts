@@ -758,7 +758,12 @@ export const useStore = create<Store>((set, get) => {
     },
 
     setEntryStage: (entryStage, stepIndex = 0) => {
-      set({ entryStage, questionnaireStep: stepIndex })
+      if (entryStage === 'landing') {
+        set({ entryStage, questionnaireStep: stepIndex, hasOnboarded: false })
+        persist()
+      } else {
+        set({ entryStage, questionnaireStep: stepIndex })
+      }
       pushNavHistory(entryStage, stepIndex)
     },
 
@@ -768,7 +773,12 @@ export const useStore = create<Store>((set, get) => {
     },
 
     syncFromHistory: (entryStage, questionnaireStep) => {
-      set({ entryStage, questionnaireStep })
+      if (entryStage === 'landing') {
+        set({ entryStage, questionnaireStep, hasOnboarded: false })
+        persist()
+      } else {
+        set({ entryStage, questionnaireStep })
+      }
     },
 
     setVoiceMuted: (voiceMuted) => {
