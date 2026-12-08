@@ -3,9 +3,12 @@ import { Pool } from 'pg'
 import { config } from './config.js'
 import { SEED_SHELTERS } from './seed.js'
 
+const needsSsl = config.DATABASE_URL.includes('neon.tech') || config.DATABASE_URL.includes('sslmode=require')
+
 export const pool = new Pool({
   connectionString: config.DATABASE_URL,
   max: 10,
+  ssl: needsSsl ? { rejectUnauthorized: false } : undefined,
 })
 
 export async function initDb(): Promise<void> {

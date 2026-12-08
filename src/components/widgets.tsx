@@ -645,6 +645,15 @@ function MedicalCard() {
   )
 }
 
+const SOS_LABELS: Record<string, string> = {
+  queued: 'Queued offline',
+  received: 'Received by control room',
+  dispatched: 'Help dispatched',
+  acknowledged: 'Acknowledged by control room',
+  resolved: 'Resolved',
+  cancelled: 'Cancelled',
+}
+
 function SOS({ size }: { size: Size }) {
   const { deaf, elderly, profile } = useNeeds()
   const mode = useStore((s) => s.plan.mode)
@@ -662,7 +671,11 @@ function SOS({ size }: { size: Size }) {
           <p className="inline-flex items-center gap-2 text-lg font-semibold text-safe">
             <CircleCheck size={22} aria-hidden="true" /> SOS sent at {clock(sentAt)}
           </p>
-          {st && <Badge tone={st === 'resolved' ? 'safe' : st === 'dispatched' || st === 'acknowledged' ? 'warn' : 'neutral'}>{st}</Badge>}
+          {st && (
+            <Badge tone={st === 'resolved' || st === 'acknowledged' ? 'safe' : st === 'dispatched' ? 'warn' : 'neutral'}>
+              {SOS_LABELS[st] ?? st}
+            </Badge>
+          )}
         </div>
         <p className="mt-1 text-sm text-muted">Your location went to ward volunteer Priya and the control room (simulated). Help usually arrives in 20 to 40 minutes.</p>
         <Button size="sm" variant="ghost" className="mt-3" onClick={cancel}>
