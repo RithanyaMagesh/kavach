@@ -11,24 +11,42 @@ export function setSpeechMuted(muted: boolean) {
   if (muted) stopSpeaking()
 }
 
-export function speakText(text: string, opts?: { rate?: number }): boolean {
-  if (speechMuted) return false
+export function speakText(text: string, opts?: { rate?: number; force?: boolean }): boolean {
+  if (speechMuted && !opts?.force) return false
   try {
     const synth = window.speechSynthesis
-    if (!synth) return false
-    synth.cancel()
-    const u = new SpeechSynthesisUtterance(text)
-    u.rate = opts?.rate ?? 1.0
-    u.lang = 'en-IN'
-    synth.speak(u)
+    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false
+    const wasBusy = synth.speaking || synth.pending
+    if (wasBusy) synth.cancel()
+    if (synth.paused) synth.resume()
+
+    const run = () => {
+      try {
+        const u = new SpeechSynthesisUtterance(text)
+        u.rate = opts?.rate ?? 1.0
+        u.lang = 'en-IN'
+        const voices = synth.getVoices()
+        const enVoice = voices.find((v) => v.lang.startsWith('en-IN')) ?? voices.find((v) => v.lang.startsWith('en'))
+        if (enVoice) u.voice = enVoice
+        synth.speak(u)
+      } catch {
+        /* ignore */
+      }
+    }
+
+    if (wasBusy) {
+      setTimeout(run, 40)
+    } else {
+      run()
+    }
     return true
   } catch {
     return false
   }
 }
 
-export function speak(text: string) {
-  return speakText(text, { rate: 0.92 })
+export function speak(text: string, opts?: { force?: boolean }): boolean {
+  return speakText(text, { rate: 0.94, force: opts?.force })
 }
 
 export function stopSpeaking() {
@@ -37,6 +55,28 @@ export function stopSpeaking() {
   } catch {
     /* ignore */
   }
+}
+
+export interface SpeechRecognitionInstance {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  maxAlternatives: number
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null
+  onend: (() => void) | null
+  onerror: ((e: { error?: string }) => void) | null
+  start: () => void
+  stop: () => void
+  abort?: () => void
+}
+
+export function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as {
+    SpeechRecognition?: new () => SpeechRecognitionInstance
+    webkitSpeechRecognition?: new () => SpeechRecognitionInstance
+  }
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null
 }
 
 export function vibrate(pattern: number[]) {

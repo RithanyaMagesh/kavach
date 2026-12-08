@@ -46,6 +46,12 @@ import { clock, speak } from '../lib/senses'
 import { accessibilityNeedsOf, needsOf, readyScoreOf, useStore } from '../store'
 import { Badge, Button, Meter } from './ui'
 
+function readAloud(text: string) {
+  if (!speak(text, { force: true })) {
+    toast('Read aloud is not supported in this browser.')
+  }
+}
+
 function useNeeds() {
   const profile = useStore((s) => s.profile)
   const prefs = useStore((s) => s.prefs)
@@ -378,7 +384,7 @@ function RouteMap() {
             <Button
               size={mode === 'crisis' ? 'lg' : 'md'}
               onClick={() =>
-                speak(
+                readAloud(
                   `Route to ${shelter.name}. ${shelter.distanceM} metres, about ${shelter.walkMin} minutes walk. ${shelter.stepFree ? 'Step-free route.' : 'Warning: stairs at the footbridge.'}`,
                 )
               }
@@ -903,7 +909,7 @@ function CrisisAlert() {
           {elderly ? 'A big storm is coming. Leave your house now.' : `Landfall expected near the ${TOWN.name} coast. Winds up to ${CYCLONE.windKmh} km/h. Leave by ${CYCLONE.leaveBy}.`}
         </p>
         {(lowvision || blind || elderly) && (
-          <Button className="mt-3" onClick={() => speak(`${plan.headline}. ${plan.sub}`)}>
+          <Button className="mt-3" onClick={() => readAloud(`${plan.headline}. ${plan.sub}`)}>
             <Volume2 size={16} aria-hidden="true" /> Read aloud
           </Button>
         )}
@@ -925,7 +931,7 @@ function DoThisNow() {
   const nextStep = useStore((s) => s.nextStep)
   const key = plan.intent === 'emergency_help' ? 'emergency_help' : 'cyclone_evacuation'
   const items = DO_THIS_NOW[key]
-  const readAll = () => speak(items.map((x, i) => `${i + 1}. ${elderly ? x.simple : x.text}.`).join(' '))
+  const readAll = () => readAloud(items.map((x, i) => `${i + 1}. ${elderly ? x.simple : x.text}.`).join(' '))
 
   if (elderly) {
     const i = items.findIndex((_, idx) => !done.includes(idx))
@@ -942,7 +948,7 @@ function DoThisNow() {
               <Button variant="primary" size="xl" onClick={() => markDone(i)}>
                 <Check size={24} aria-hidden="true" /> Done
               </Button>
-              <Button size="xl" onClick={() => speak(cur.simple)}>
+              <Button size="xl" onClick={() => readAloud(cur.simple)}>
                 <Volume2 size={24} aria-hidden="true" /> Read
               </Button>
             </div>

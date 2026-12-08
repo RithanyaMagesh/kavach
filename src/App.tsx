@@ -121,7 +121,7 @@ export default function App() {
       } else if ((e.key === 'r' || e.key === 'R') && accessibilityNeedsOf(s.profile, s.prefs).blind) {
         e.preventDefault()
         const activeStep = s.plan.steps[s.currentStep]?.label
-        speak(`${s.plan.headline}. ${s.plan.sub}${activeStep ? ` Current step: ${activeStep}.` : ''}`)
+        speak(`${s.plan.headline}. ${s.plan.sub}${activeStep ? ` Current step: ${activeStep}.` : ''}`, { force: true })
       }
     }
     window.addEventListener('keydown', onKey)

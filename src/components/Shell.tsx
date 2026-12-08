@@ -22,7 +22,8 @@ import { toast } from 'sonner'
 import { CYCLONE, TOWN } from '../data/seed'
 import { SUGGESTIONS } from '../engine/intent'
 import type { IntentId, PlanSource, ProfileId } from '../engine/types'
-import { clock } from '../lib/senses'
+import { clock, getSpeechRecognitionCtor, stopSpeaking } from '../lib/senses'
+import type { SpeechRecognitionInstance } from '../lib/senses'
 import { accessibilityNeedsOf, needsOf, useStore } from '../store'
 import { Button } from './ui'
 
@@ -189,22 +190,19 @@ export function MobileNav() {
   )
 }
 
-type Recognition = {
-  lang: string
-  interimResults: boolean
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
-  onend: () => void
-  onerror: () => void
-  start: () => void
-  stop: () => void
-}
-
 function CommandBar() {
   const runQuery = useStore((s) => s.runQuery)
   const aiStatus = useStore((s) => s.aiStatus)
   const [text, setText] = useState('')
   const [listening, setListening] = useState(false)
-  const recRef = useRef<Recognition | null>(null)
+  const recRef = useRef<SpeechRecognitionInstance | null>(null)
+
+  useEffect(() => {
+    return () => {
+      recRef.current?.abort?.()
+      recRef.current = null
+    }
+  }, [])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -212,39 +210,76 @@ function CommandBar() {
   }
 
   const toggleVoice = () => {
-    const W = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
-    const Ctor = W.SpeechRecognition ?? W.webkitSpeechRecognition
+    const Ctor = getSpeechRecognitionCtor()
     if (!Ctor) {
-      toast('Voice input works in Chrome and Edge.')
+      toast('Voice input is not supported in this browser. Try Chrome, Edge, or Safari, or type below.')
       return
     }
     if (listening) {
-      recRef.current?.stop()
+      try {
+        recRef.current?.stop()
+      } catch {
+        setListening(false)
+      }
       return
     }
+    stopSpeaking()
     const rec = new Ctor()
     rec.lang = 'en-IN'
-    rec.interimResults = false
+    rec.interimResults = true
+    rec.continuous = false
+    rec.maxAlternatives = 1
     rec.onresult = (e) => {
-      const said = e.results[0]?.[0]?.transcript ?? ''
-      setText(said)
-      runQuery(said)
+      let transcript = ''
+      let isFinal = false
+      for (let i = 0; i < e.results.length; i++) {
+        const res = e.results[i]
+        transcript += res[0]?.transcript ?? ''
+        if (res.isFinal) isFinal = true
+      }
+      const clean = transcript.trim()
+      if (clean) setText(clean)
+      if (isFinal && clean) {
+        runQuery(clean)
+      }
     }
-    rec.onend = () => setListening(false)
-    rec.onerror = () => {
+    rec.onend = () => {
       setListening(false)
-      toast("Couldn't hear that. Try again or type it.")
+      recRef.current = null
+    }
+    rec.onerror = (e) => {
+      setListening(false)
+      recRef.current = null
+      const err = e?.error ?? ''
+      if (err === 'aborted') return
+      if (err === 'not-allowed' || err === 'service-not-allowed') {
+        toast.error('Microphone permission blocked', { description: 'Allow microphone access in browser settings or type your request.' })
+      } else if (err === 'audio-capture') {
+        toast.error('No microphone found', { description: 'Connect a microphone or type your request.' })
+      } else if (err === 'no-speech') {
+        toast("Didn't catch any speech. Tap the mic and try again.")
+      } else if (err === 'network') {
+        toast.error('Voice recognition requires an internet connection in this browser.')
+      } else {
+        toast("Couldn't hear that. Try again or type it.")
+      }
     }
     recRef.current = rec
-    setListening(true)
-    rec.start()
+    try {
+      setListening(true)
+      rec.start()
+    } catch {
+      setListening(false)
+      recRef.current = null
+      toast.error('Could not start microphone. Try again or type your request.')
+    }
   }
 
   return (
     <div className="min-w-0 flex-1">
       <form onSubmit={submit} className="flex gap-2" role="search">
         <label htmlFor="command-input" className="sr-only">
-          Tell Kavach what's happening
+          Tell Kavach what&apos;s happening
         </label>
         <div className="relative min-w-0 flex-1">
           <Sparkles size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" aria-hidden="true" />
@@ -252,12 +287,20 @@ function CommandBar() {
             id="command-input"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Water is entering my house"
+            placeholder={listening ? 'Listening… speak now' : 'Water is entering my house'}
             autoComplete="off"
             className="h-11 w-full rounded-lg border border-line bg-surface pr-3 pl-9 text-[15px] text-ink placeholder:text-muted focus:border-primary focus:outline-2 focus:outline-primary"
           />
         </div>
-        <Button size="lg" variant="ghost" className="!px-3" onClick={toggleVoice} aria-label={listening ? 'Stop listening' : 'Speak instead of typing'} aria-pressed={listening}>
+        <Button
+          size="lg"
+          variant={listening ? 'danger' : 'ghost'}
+          className="!px-3"
+          onClick={toggleVoice}
+          aria-label={listening ? 'Stop listening' : 'Speak instead of typing'}
+          aria-pressed={listening}
+          title={listening ? 'Stop listening' : 'Speak your request'}
+        >
           {listening ? <MicOff size={18} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
         </Button>
         <Button size="lg" variant="primary" type="submit">
