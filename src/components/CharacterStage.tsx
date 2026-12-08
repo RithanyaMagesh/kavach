@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 export type CharacterVariant = 'siren' | 'deaf' | 'blind' | 'wheelchair'
 
@@ -101,34 +101,78 @@ function CharacterOverlay({ variant, reduced }: { variant: CharacterVariant; red
   )
 }
 
-export function CharacterStage({ src, alt, variant, className = '' }: CharacterStageProps) {
-  const reduced = Boolean(useReducedMotion())
+const transparentCache = new Map<string, string>()
+
+function TransparentIllustration({ src, alt }: { src: string; alt: string }) {
+  const [resolvedSrc, setResolvedSrc] = useState<string>(() => transparentCache.get(src) ?? src)
   const [failed, setFailed] = useState(false)
 
+  useEffect(() => {
+    if (transparentCache.has(src)) return
+    let active = true
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas')
+        canvas.width = img.naturalWidth
+        canvas.height = img.naturalHeight
+        const ctx = canvas.getContext('2d')
+        if (!ctx) return
+        ctx.drawImage(img, 0, 0)
+        const frame = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        const d = frame.data
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i]
+          const g = d[i + 1]
+          const b = d[i + 2]
+          if (r > 245 && g > 245 && b > 245) {
+            d[i + 3] = 0
+          } else if (r > 232 && g > 232 && b > 232) {
+            const minCh = Math.min(r, g, b)
+            d[i + 3] = Math.round(((245 - minCh) / 13) * d[i + 3])
+          }
+        }
+        ctx.putImageData(frame, 0, 0)
+        const out = canvas.toDataURL('image/png')
+        transparentCache.set(src, out)
+        if (active) setResolvedSrc(out)
+      } catch {
+        /* fallback to original src with mix-blend-multiply */
+      }
+    }
+    img.src = src
+    return () => {
+      active = false
+    }
+  }, [src])
+
+  const displaySrc = transparentCache.get(src) ?? resolvedSrc
+
+  if (failed) return <div className="h-44 w-full" aria-hidden="true" />
+
   return (
-    <motion.div
-      initial={reduced ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.25 }}
-      transition={{ duration: reduced ? 0 : 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className={`relative mx-auto w-full max-w-[260px] ${className}`}
-    >
+    <img
+      src={displaySrc}
+      alt={alt}
+      onError={() => setFailed(true)}
+      className="pointer-events-none relative z-10 mx-auto h-auto w-full max-w-[260px] object-contain mix-blend-multiply select-none"
+    />
+  )
+}
+
+export function CharacterStage({ src, alt, variant, className = '' }: CharacterStageProps) {
+  const reduced = Boolean(useReducedMotion())
+
+  return (
+    <div className={`relative mx-auto w-full max-w-[260px] ${className}`}>
       <CharacterOverlay variant={variant} reduced={reduced} />
       <motion.div
         animate={reduced ? { y: 0 } : { y: [0, -4, 0] }}
         transition={reduced ? { duration: 0 } : { duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
       >
-        {!failed ? (
-          <img
-            src={src}
-            alt={alt}
-            onError={() => setFailed(true)}
-            className="pointer-events-none relative z-10 mx-auto h-auto w-full max-w-[260px] object-contain mix-blend-multiply select-none"
-          />
-        ) : (
-          <div className="h-44 w-full" aria-hidden="true" />
-        )}
+        <TransparentIllustration src={src} alt={alt} />
       </motion.div>
-    </motion.div>
+    </div>
   )
 }
