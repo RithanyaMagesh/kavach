@@ -50,7 +50,6 @@ function template(intent: IntentId, c: PlanContext): Template {
           w('contacts', 'people', 0.6, 'sm'),
           w('helplines', 'people', 0.58, 'sm'),
           w('neighbours', 'people', 0.5, 'md'),
-          w('medical_card', 'people', 0.52, 'md'),
           w('sos', 'people', 0.65, 'md'),
           w('medicines', 'status', 0.62, 'sm'),
           w('kit', 'status', 0.5, 'sm'),
@@ -151,6 +150,25 @@ function template(intent: IntentId, c: PlanContext): Template {
           w('neighbours', 'reach', 0.75, 'lg'),
           w('transport', 'reach', 0.6, 'lg'),
           w('route_map', 'meet', 0.65, 'full'),
+        ],
+      }
+    case 'medical_card':
+      return {
+        mode: crisis ? 'crisis' : 'calm',
+        urgency: crisis ? 'high' : 'low',
+        guided: false,
+        headline: 'Medical card & needs',
+        sub: 'Blood group, allergies, medicines, and accessibility preferences that shape every Kavach screen.',
+        reason: 'Your medical card and saved needs stay in one dedicated place so responders and your screen have what they need.',
+        steps: [
+          { id: 'card', label: 'Medical & needs' },
+          { id: 'support', label: 'Medicines & contacts' },
+        ],
+        widgets: [
+          w('medical_card', 'card', 0.98, 'lg'),
+          w('medicines', 'card', 0.85, 'md'),
+          w('contacts', 'support', 0.72, 'md'),
+          w('helplines', 'support', 0.65, 'sm'),
         ],
       }
     case 'prepare':

@@ -45,6 +45,7 @@ export type IntentId =
   | 'find_shelter'
   | 'family_check'
   | 'prepare'
+  | 'medical_card'
 
 export type PlanSource = 'rules' | 'alert' | 'nav' | 'inferred' | 'ai' | 'device' | 'profile' | 'feedback'
 

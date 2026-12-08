@@ -82,6 +82,18 @@ const RULES: { intent: IntentId; terms: WeightedTerm[] }[] = [
     ],
   },
   {
+    intent: 'medical_card',
+    terms: [
+      { term: 'medical card', weight: 3.0 },
+      { term: 'blood group', weight: 2.8 },
+      { term: 'allergies', weight: 2.6 },
+      { term: 'allergy', weight: 2.4 },
+      { term: 'medical', weight: 2.2 },
+      { term: 'blood', weight: 2.0 },
+      { term: 'accessibility needs', weight: 2.4 },
+    ],
+  },
+  {
     intent: 'prepare',
     terms: [
       { term: 'monsoon', weight: 2.4 },
@@ -150,6 +162,7 @@ export const INTENT_LABEL: Record<IntentId, string> = {
   find_shelter: 'Find a shelter',
   family_check: 'Family check-in',
   prepare: 'Prepare',
+  medical_card: 'Medical card',
 }
 
 export const SUGGESTIONS: { text: string; intent: IntentId }[] = [

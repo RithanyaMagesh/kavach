@@ -3,6 +3,7 @@ import {
   Check,
   Cpu,
   House,
+  IdCard,
   LifeBuoy,
   ListChecks,
   Mic,
@@ -31,6 +32,7 @@ import { Button } from './ui'
 
 const VIEWS: { intent: IntentId; label: string; icon: ReactNode }[] = [
   { intent: 'home', label: 'Overview', icon: <House size={16} aria-hidden="true" /> },
+  { intent: 'medical_card', label: 'Medical card', icon: <IdCard size={16} aria-hidden="true" /> },
   { intent: 'prepare', label: 'Prepare', icon: <ListChecks size={16} aria-hidden="true" /> },
   { intent: 'find_shelter', label: 'Shelters', icon: <LifeBuoy size={16} aria-hidden="true" /> },
   { intent: 'family_check', label: 'Family', icon: <Users size={16} aria-hidden="true" /> },
@@ -385,15 +387,7 @@ function ActiveAdaptationStrip() {
   const label = active.length > 0 ? active.join(' + ') : 'Standard'
 
   const editMedicalCard = () => {
-    const el = document.getElementById('widget-medical_card')
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    } else {
-      navigate('home')
-      requestAnimationFrame(() => {
-        document.getElementById('widget-medical_card')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      })
-    }
+    navigate('medical_card')
   }
 
   return (
